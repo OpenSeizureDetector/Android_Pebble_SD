@@ -1,5 +1,8 @@
 	OpenSeizureDetector Android App - Change Log
 	============================================
+    V5.2
+    - Introduced customisable advanced mode display layout.
+    - Introduced a check of the PineTime firmware version to prompt for upgrade if necessary (Issue #348)
 	V5.1.3
 	- Added optional vibration alerts (Issue #338)
 	- Improved web page interface

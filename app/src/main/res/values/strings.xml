@@ -2,14 +2,9 @@
 <resources>
     <string name="app_name">OpenSeizureDetector</string>
     <string name="changelog">
-        &lt;b>V5.1: CHANGES IN THIS VERSION&lt;/b>&lt;br/>
-        &lt;br/>       - MP3 alerts will now play for their full duration, rather than re-starting every 5 seconds (Issue #250)
-        &lt;br/>       - Fixed occasional crash during system shutdown (Issue #260)
-        &lt;br/>       - Hide Seizure Detector settings when using network data source because they are ignored (Issue #255)
-        &lt;br/>       - Added the cause of the alarm to the data sharing event description (Issue #254)
-        &lt;br/>       - Tidied up embedded web page (Issue #259)
-        <br/>       - Fixed issue with phone data source sampling rate on some devices (Issue #276)
-        <br/>       - Added French, German, Polish, Spanish and Chinese translations (Thank you Peter Lins and abdilim0118!)
+        &lt;b>V5.2: CHANGES IN THIS VERSION&lt;/b>&lt;br/>
+        <br/>       - Added prompt to update PineTime Firmware when a new version is available.
+        <br/>       - Added Customisable Advanced Mode screen.
         &lt;br/>
         &lt;br/> See CHANGELOG.md at https://github.com/OpenSeizureDetector/Android_Pebble_SD for details.
     </string>
@@ -977,11 +972,6 @@
     <string name="vibrate_on_warning_summary">Also vibrate the phone (one long buzz) when a warning sounds.</string>
     <string name="vibrate_on_fault_title">Vibrate on System Fault?</string>
     <string name="vibrate_on_fault_summary">Also vibrate the phone (one short buzz) when a system fault warning sounds.</string>
-    <string name="pinetime_fw_update_title">Update Firmware?</string>
-    <string name="pinetime_fw_update_message">A new watch firmware (version %1$s) is available. Your watch has version %2$s.</string>
-    <string name="pinetime_fw_update_now">Update firmware</string>
-    <string name="pinetime_fw_not_now">Not Now</string>
-    <!-- Firmware update toast -->
     <string name="pinetime_fw_update_title">Update Firmware?</string>
     <string name="pinetime_fw_update_message">A new watch firmware (version %1$s) is available. Your watch has version %2$s.</string>
     <string name="pinetime_fw_update_now">Update firmware</string>
