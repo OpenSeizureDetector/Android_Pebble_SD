@@ -27,6 +27,7 @@
 package uk.org.openseizuredetector;
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.utils.PreferenceUtils;
+import uk.org.openseizuredetector.discovery.OsdServiceAdvertiser;
 
 import android.app.ActivityManager;
 import android.app.Notification;
@@ -2240,6 +2241,7 @@ public class SdServer extends Service implements SdDataReceiver {
             webServer = new SdWebServer(getApplicationContext(), mSdData, this);
             try {
                 webServer.start();
+                startServiceAdvertising(webServer.getListeningPort());
             } catch (IOException ioe) {
                 Log.e(TAG, "startWebServer(): Error: " + ioe.toString());
             }
@@ -2257,6 +2259,7 @@ public class SdServer extends Service implements SdDataReceiver {
      */
     protected void stopWebServer() {
         Log.i(TAG, "SdServer.stopWebServer()");
+        stopServiceAdvertising();
         if (webServer != null) {
             webServer.stop();
             if (webServer.isAlive()) {
@@ -2272,6 +2275,29 @@ public class SdServer extends Service implements SdDataReceiver {
     /** The web server must never run with the "Network" data source. */
     private boolean isWebServerBlocked() {
         return "Network".equals(mSdDataSourceName);
+    }
+
+    private OsdServiceAdvertiser mServiceAdvertiser = null;
+
+    /** Advertise the web server on the LAN (mDNS) so "Network" data source phones can find it. */
+    private void startServiceAdvertising(int port) {
+        try {
+            if (mServiceAdvertiser == null) {
+                mServiceAdvertiser = new OsdServiceAdvertiser(getApplicationContext());
+            }
+            mServiceAdvertiser.start(port);
+        } catch (Exception e) {
+            // Discovery is a convenience only - never let it affect the server.
+            Log.e(TAG, "startServiceAdvertising(): " + e.toString());
+        }
+    }
+
+    private void stopServiceAdvertising() {
+        try {
+            if (mServiceAdvertiser != null) mServiceAdvertiser.stop();
+        } catch (Exception e) {
+            Log.e(TAG, "stopServiceAdvertising(): " + e.toString());
+        }
     }
 
     private class NetworkBroadcastReceiver extends BroadcastReceiver {
