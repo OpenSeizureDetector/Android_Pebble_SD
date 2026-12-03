@@ -4,6 +4,7 @@
     <string name="changelog">
         &lt;b>V5.2: CHANGES IN THIS VERSION&lt;/b>&lt;br/>
         <br/>       - Added prompt to update PineTime Firmware when a new version is available.
+        <br/>       - Added the ability to search for another OSD device to simplify Network Datasource setup (Issue #366)
         <br/>       - Added Customisable Advanced Mode screen.
         &lt;br/>
         &lt;br/> See CHANGELOG.md at https://github.com/OpenSeizureDetector/Android_Pebble_SD for details.
