@@ -3,6 +3,7 @@ package uk.org.openseizuredetector.datasource;
 import uk.org.openseizuredetector.data.SdData;
 import uk.org.openseizuredetector.data.AlarmState;
 import uk.org.openseizuredetector.utils.BackgroundTaskExecutor;
+import uk.org.openseizuredetector.discovery.OsdServiceDiscovery;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
@@ -32,7 +33,16 @@ public class SdDataSourceNetwork extends SdDataSource {
     private int mDataUpdatePeriod = 2000;
     private int mConnnectTimeoutPeriod = 5000;
     private int mReadTimeoutPeriod = 5000;
-    private String mServerIP = "unknown";
+    private volatile String mServerIP = "unknown";
+
+    // Set when the transmitter was chosen from the discovery list (see OsdServerDiscoveryPreference).
+    // Empty means the IP address was typed in by hand and is never changed automatically.
+    private volatile String mServerServiceName = "";
+    private OsdServiceDiscovery mDiscovery = null;
+    private Handler mMainHandler = null;
+    private int mConsecutiveFaults = 0;
+    private static final long REDISCOVERY_DURATION_MS = 15000;
+    private final Runnable mStopRediscoveryRunnable = () -> stopRediscovery();
 
     // Test hook: if set, use this base URL (including protocol and trailing slash if desired)
     private String mServerBaseUrl = null;
@@ -49,6 +59,8 @@ public class SdDataSourceNetwork extends SdDataSource {
         updatePrefs();
         // Mark as running so background callbacks know it's active
         setRunning(true);
+        // If the transmitter was chosen by name, check that its address is still current.
+        startRediscovery();
 
         // Start timer to retrieve seizure detector data regularly.
         if (mDataUpdateTimer == null) {
@@ -77,6 +89,8 @@ public class SdDataSourceNetwork extends SdDataSource {
             mDataUpdateTimer.purge();
             mDataUpdateTimer = null;
         }
+        stopRediscovery();
+        mConsecutiveFaults = 0;
         // Call parent stop to cancel ALL parent class timers (mStatusTimer, mSettingsTimer, mFaultCheckTimer)
         super.stop();
         // Mark as stopped so background tasks won't post results
@@ -94,7 +108,18 @@ public class SdDataSourceNetwork extends SdDataSource {
         SharedPreferences SP = PreferenceManager
                 .getDefaultSharedPreferences(mContext);
         mServerIP = SP.getString("ServerIP", "SET_FROM_XML");
+        if (mServerIP == null) mServerIP = "";
         Log.v(TAG, "updatePrefs() - mServerIP = " + mServerIP);
+        mServerServiceName = SP.getString("ServerServiceName", "");
+        String serverServiceIP = SP.getString("ServerServiceIP", "");
+        if (mServerServiceName == null) mServerServiceName = "";
+        if (mServerServiceName.length() > 0 && !mServerIP.equals(serverServiceIP)) {
+            // The IP address was edited by hand after a phone was chosen: the manual entry wins.
+            Log.i(TAG, "updatePrefs() - IP edited manually, no longer following '" + mServerServiceName + "'");
+            mServerServiceName = "";
+            SP.edit().remove("ServerServiceName").remove("ServerServiceIP").apply();
+        }
+        Log.v(TAG, "updatePrefs() - mServerServiceName = " + mServerServiceName);
         try {
             String dataUpdatePeriodStr = SP.getString("DataUpdatePeriod", "SET_FROM_XML");
             mDataUpdatePeriod = Integer.parseInt(dataUpdatePeriodStr);
@@ -174,9 +199,11 @@ public class SdDataSourceNetwork extends SdDataSource {
                         return;
                     }
                     if (sdData.alarmState != AlarmState.NETFAULT && sdData.alarmState != AlarmState.FAULT) {
+                        mConsecutiveFaults = 0;
                         mSdDataReceiver.onSdDataReceived(sdData);
                     } else {
                         Log.e(TAG, "onSuccess() - sdData.alarmState = " + sdData.alarmState + " initiating fault.");
+                        noteFault();
                         mSdDataReceiver.onSdDataFault(sdData);
                     }
                 }
@@ -195,6 +222,7 @@ public class SdDataSourceNetwork extends SdDataSource {
                     errorData.alarmState = AlarmState.NETFAULT;
                     errorData.alarmPhrase = "Warning - Error downloading data";
                     //mSdDataReceiver.onSdDataReceived(errorData);
+                    noteFault();
                     mSdDataReceiver.onSdDataFault(errorData);
                 }
             }
@@ -291,6 +319,65 @@ public class SdDataSourceNetwork extends SdDataSource {
         char[] buffer = new char[len];
         reader.read(buffer);
         return new String(buffer);
+    }
+
+    // ---- Finding the transmitter again by name (mDNS) ------------------------------------
+
+    private void noteFault() {
+        mConsecutiveFaults++;
+        // First look after 3 failed requests, then about every 12 failures, so a transmitter
+        // that is switched off does not keep discovery (and the battery) busy.
+        if (mConsecutiveFaults >= 3 && mConsecutiveFaults % 12 == 3) {
+            startRediscovery();
+        }
+    }
+
+    private synchronized void startRediscovery() {
+        if (mServerServiceName.isEmpty() || mDiscovery != null) return;
+        Log.i(TAG, "startRediscovery(): looking for '" + mServerServiceName + "'");
+        if (mMainHandler == null) mMainHandler = new Handler(Looper.getMainLooper());
+        mDiscovery = new OsdServiceDiscovery(mContext, new OsdServiceDiscovery.Listener() {
+            @Override
+            public void onServiceFound(OsdServiceDiscovery.OsdService service) {
+                if (service.name.equals(mServerServiceName)) {
+                    applyDiscoveredAddress(service.host);
+                    mMainHandler.post(mStopRediscoveryRunnable);
+                }
+            }
+
+            @Override
+            public void onServiceLost(String name) {
+            }
+
+            @Override
+            public void onError(String message) {
+                Log.w(TAG, "rediscovery error: " + message);
+            }
+        });
+        mDiscovery.start();
+        mMainHandler.postDelayed(mStopRediscoveryRunnable, REDISCOVERY_DURATION_MS);
+    }
+
+    private synchronized void stopRediscovery() {
+        if (mDiscovery != null) {
+            mDiscovery.stop();
+            mDiscovery = null;
+        }
+        if (mMainHandler != null) mMainHandler.removeCallbacks(mStopRediscoveryRunnable);
+    }
+
+    private void applyDiscoveredAddress(String host) {
+        if (host == null || host.equals(mServerIP)) return;
+        Log.i(TAG, "applyDiscoveredAddress(): transmitter now at " + host + " (was " + mServerIP + ")");
+        mServerIP = host;
+        try {
+            PreferenceManager.getDefaultSharedPreferences(mContext).edit()
+                    .putString("ServerIP", host)
+                    .putString("ServerServiceIP", host)
+                    .apply();
+        } catch (Exception e) {
+            Log.e(TAG, "applyDiscoveredAddress(): " + e.toString());
+        }
     }
 
     // Setter for tests to override server URL (uses MockWebServer URL)
