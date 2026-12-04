@@ -23,6 +23,7 @@ import androidx.preference.PreferenceManager;
 
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
+import uk.org.openseizuredetector.discovery.OsdDiscoveryDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -294,6 +295,9 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         TextView validationText = configView.findViewById(R.id.ip_validation_text);
         MaterialButton retryButton = configView.findViewById(R.id.btn_retry_validation);
 
+        // "Find my OSD phone" - searches the local network and fills in the address.
+        addFindDeviceButton(ipInputLayout, ipInput);
+
         // Load saved IP if available
         String savedIp = mPrefs.getString("NetworkIP", "");
         if (!savedIp.isEmpty()) {
@@ -347,6 +351,36 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 validateServer(ip, validationText, retryButton);
             }
         });
+    }
+
+    /**
+     * Adds a "Find my OSD phone on the network" button below the address field. Choosing a phone
+     * from the list fills in its IP address, which then goes through the normal validation.
+     */
+    private void addFindDeviceButton(TextInputLayout ipInputLayout, EditText ipInput) {
+        final Runnable openList = () -> OsdDiscoveryDialog.show(requireActivity(), service -> {
+            OsdDiscoveryDialog.rememberChoice(requireContext(), service);
+            ipInput.setText(service.host);
+            ipInput.setSelection(ipInput.getText().length());
+        });
+
+        ViewGroup parent = (ViewGroup) ipInputLayout.getParent();
+        if (parent instanceof LinearLayout) {
+            MaterialButton button = new MaterialButton(requireContext(), null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            button.setText(R.string.discovery_find_button);
+            button.setOnClickListener(v -> openList.run());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = (int) (8 * getResources().getDisplayMetrics().density);
+            parent.addView(button, parent.indexOfChild(ipInputLayout) + 1, lp);
+        } else {
+            // Unexpected layout: fall back to a search icon inside the text field.
+            ipInputLayout.setEndIconMode(TextInputLayout.END_ICON_CUSTOM);
+            ipInputLayout.setEndIconDrawable(android.R.drawable.ic_menu_search);
+            ipInputLayout.setEndIconContentDescription(getString(R.string.discovery_find_button));
+            ipInputLayout.setEndIconOnClickListener(v -> openList.run());
+        }
     }
 
     /**
