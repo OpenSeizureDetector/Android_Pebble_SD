@@ -21,6 +21,9 @@ public class OsdServiceAdvertiser {
     private final Context mContext;
     private NsdManager.RegistrationListener mListener = null;
 
+    // The name actually registered (the system may add a suffix if the name is already taken).
+    private static volatile String sRegisteredName = null;
+
     public OsdServiceAdvertiser(Context context) {
         mContext = context.getApplicationContext();
     }
@@ -36,7 +39,7 @@ public class OsdServiceAdvertiser {
             return;
         }
         NsdServiceInfo info = new NsdServiceInfo();
-        info.setServiceName(makeServiceName());
+        info.setServiceName(getServiceName(mContext));
         info.setServiceType(SERVICE_TYPE);
         info.setPort(port);
         info.setAttribute("app", "osd");
@@ -47,6 +50,7 @@ public class OsdServiceAdvertiser {
             public void onServiceRegistered(NsdServiceInfo registered) {
                 // The system may rename the service if the name is already taken.
                 Log.i(TAG, "onServiceRegistered(): " + registered.getServiceName());
+                sRegisteredName = registered.getServiceName();
             }
 
             @Override
@@ -57,6 +61,7 @@ public class OsdServiceAdvertiser {
             @Override
             public void onServiceUnregistered(NsdServiceInfo unregistered) {
                 Log.i(TAG, "onServiceUnregistered(): " + unregistered.getServiceName());
+                sRegisteredName = null;
             }
 
             @Override
@@ -86,12 +91,22 @@ public class OsdServiceAdvertiser {
         mListener = null;
     }
 
-    private String makeServiceName() {
+    /**
+     * The name shown to other phones, e.g. "OSD 23108RN04Y": the phone's device name (or model),
+     * prefixed with "OSD ". This is the name to look for in "Find OSD phone on network".
+     */
+    public static String getAdvertisedName(Context context) {
+        String registered = sRegisteredName;
+        return registered != null ? registered : getServiceName(context);
+    }
+
+    static String getServiceName(Context context) {
         String name = null;
         try {
-            name = Settings.Global.getString(mContext.getContentResolver(), "device_name");
+            name = Settings.Global.getString(context.getApplicationContext().getContentResolver(),
+                    "device_name");
         } catch (Exception e) {
-            Log.v(TAG, "makeServiceName(): no device_name - " + e.toString());
+            Log.v(TAG, "getServiceName(): no device_name - " + e.toString());
         }
         if (name == null || name.trim().isEmpty()) name = Build.MODEL;
         name = "OSD " + name.trim();
