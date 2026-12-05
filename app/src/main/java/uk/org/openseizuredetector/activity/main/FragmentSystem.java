@@ -1,5 +1,7 @@
 package uk.org.openseizuredetector.activity.main;
 import uk.org.openseizuredetector.R;
+import uk.org.openseizuredetector.discovery.OsdNetworkInfo;
+import uk.org.openseizuredetector.discovery.OsdServiceAdvertiser;
 
 import android.graphics.Color;
 import android.os.Bundle;
@@ -240,7 +242,17 @@ public class FragmentSystem extends FragmentOsdBaseClass {
                 }
             }
             tv = (TextView) mRootView.findViewById(R.id.serverIpTv);
-            tv.setText(getString(R.string.AccessServerAt) + "\nhttp://" + mUtil.getLocalIpAddress() + ":8080");
+            if (mConnection.mBound && "Network".equals(mConnection.mSdServer.mSdDataSourceName)) {
+                // The web server is never started with the Network data source.
+                tv.setText(R.string.access_server_unavailable_network);
+            } else {
+                // Address on Wi-Fi/Ethernet; the old lookup is the fallback (e.g. phone used as hotspot).
+                String lanIp = OsdNetworkInfo.getLanIpAddress(requireContext());
+                if (lanIp == null) lanIp = String.valueOf(mUtil.getLocalIpAddress());
+                tv.setText(getString(R.string.AccessServerAt) + "\nhttp://" + lanIp + ":8080\n"
+                        + getString(R.string.access_server_device_name,
+                                OsdServiceAdvertiser.getAdvertisedName(requireContext())));
+            }
             tv.setBackgroundColor(okColour);
             tv.setTextColor(okTextColour);
         } else {
