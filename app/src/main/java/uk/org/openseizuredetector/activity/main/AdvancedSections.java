@@ -1,6 +1,7 @@
 package uk.org.openseizuredetector.activity.main;
 
 import android.content.SharedPreferences;
+import android.os.Bundle;
 
 import androidx.fragment.app.Fragment;
 
@@ -12,8 +13,8 @@ import java.util.Set;
 import uk.org.openseizuredetector.R;
 
 /**
- * Central definition of the sections shown, one below the other, on the main display when
- * "Advanced Mode" is switched on (these replace the old tabs).
+ * Central definition of the sections shown, one below the other, in the "ALL" tab of the main
+ * display (Advanced Mode).
  *
  * Section ids are stored in the "pref_advanced_section_order" preference as a comma separated
  * list, so NEVER renumber or reuse an existing id. OSD..FALL and SYSTEM_STATUS keep the numbers
@@ -95,18 +96,27 @@ public final class AdvancedSections {
         }
     }
 
+    /** Marks a fragment as a section of the ALL tab (see FragmentOsdBaseClass.mInAll). */
+    private static Fragment inAll(Fragment f) {
+        Bundle args = f.getArguments() != null ? f.getArguments() : new Bundle();
+        args.putBoolean(FragmentOsdBaseClass.ARG_IN_ALL, true);
+        f.setArguments(args);
+        return f;
+    }
+
+    /** Creates the fragment for a section of the ALL tab. */
     public static Fragment createFragment(int id) {
         switch (id) {
             case OSD:
-                return new FragmentOsdAlg();
+                return inAll(new FragmentOsdAlg());
             case FLAP:
-                return new FragmentFlapAlg();
+                return inAll(new FragmentFlapAlg());
             case ML:
-                return new FragmentMlAlg();
+                return inAll(new FragmentMlAlg());
             case HR:
-                return new FragmentHrAlg();
+                return inAll(new FragmentHrAlg());
             case FALL:
-                return new FragmentFallAlg();
+                return inAll(new FragmentFallAlg());
             case SYSTEM_STATUS:
                 return FragmentSystem.newInstance(FragmentSystem.PART_STATUS);
             case SIGNAL:

@@ -66,7 +66,7 @@ public class FragmentFallAlg extends FragmentOsdBaseClass {
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
-        View rootView = inflater.inflate(R.layout.fragment_fall_alg, container, false);
+        View rootView = inflater.inflate(mInAll ? R.layout.fragment_fall_alg_all : R.layout.fragment_fall_alg, container, false);
         mLineChart = rootView.findViewById(R.id.fall_line_chart);
         setupChart();
         mChartInHistoryMode = true;   // setupChart() configures the 10 minute history graph
@@ -152,7 +152,7 @@ public class FragmentFallAlg extends FragmentOsdBaseClass {
         uk.org.openseizuredetector.data.SdData sdData = mConnection.mSdServer.mSdData;
 
         // Shown because of "show all algorithms" but not selected by the user.
-        if (!applyAlgorithmState(sdData.dataTimeMillis == 0 || sdData.mFallActive, isShowAllAlgs())) {
+        if (mInAll && !applyAlgorithmState(sdData.dataTimeMillis == 0 || sdData.mFallActive, isShowAllAlgs())) {
             return;
         }
 
@@ -196,7 +196,7 @@ public class FragmentFallAlg extends FragmentOsdBaseClass {
         }
 
         // (Re)configure the graph when the display mode has been changed in the settings.
-        boolean history = isHistoryMode();
+        boolean history = useHistoryGraph(true);   // normal tab: always the 10 minute history
         if (mChartInHistoryMode == null || mChartInHistoryMode != history) {
             if (history) {
                 setupChart();

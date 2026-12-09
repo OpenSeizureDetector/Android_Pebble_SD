@@ -52,7 +52,7 @@ public class FragmentFlapAlg extends FragmentOsdBaseClass {
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         // Inflate the layout for this fragment
-        return inflater.inflate(R.layout.fragment_flapalg, container, false);
+        return inflater.inflate(mInAll ? R.layout.fragment_flapalg_all : R.layout.fragment_flapalg, container, false);
     }
 
     @Override
@@ -75,7 +75,7 @@ public class FragmentFlapAlg extends FragmentOsdBaseClass {
             SdData sdData = mConnection.mSdServer.mSdData;
 
             // Shown because of "show all algorithms" but not selected by the user.
-            if (!applyAlgorithmState(sdData.dataTimeMillis == 0 || sdData.mFlapAlarmActive, isShowAllAlgs())) {
+            if (mInAll && !applyAlgorithmState(sdData.dataTimeMillis == 0 || sdData.mFlapAlarmActive, isShowAllAlgs())) {
                 return;
             }
 
@@ -116,7 +116,7 @@ public class FragmentFlapAlg extends FragmentOsdBaseClass {
             if (mChart == null) return;
 
             // (Re)configure the graph when the display mode has been changed in the settings.
-            boolean history = isHistoryMode();
+            boolean history = useHistoryGraph(false);   // normal tab: always the spectrum
             if (mChartInHistoryMode == null || mChartInHistoryMode != history) {
                 if (history) {
                     RatioHistoryChart.configure(mChart, okTextColour, getString(R.string.time_minutes_ago));
@@ -152,9 +152,9 @@ public class FragmentFlapAlg extends FragmentOsdBaseClass {
         mChart.getViewport().setMinX(0);
         mChart.getViewport().setMaxX(10);
 
-        // The user can pinch to zoom in on part of the 0-10 Hz range.
-        mChart.getViewport().setScalable(true);
-        mChart.getViewport().setScrollable(true);
+        // In the ALL tab the user can pinch to zoom in on part of the 0-10 Hz range.
+        mChart.getViewport().setScalable(mInAll);
+        mChart.getViewport().setScrollable(mInAll);
 
         // 11 labels over the 10-unit-wide X range (0 .. 10) gives a label step of exactly 1.0,
         // which GraphView's "human rounding" leaves alone (a step of 1.11 would be rounded to 2

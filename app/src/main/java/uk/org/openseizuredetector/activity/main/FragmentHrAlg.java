@@ -48,7 +48,7 @@ public class FragmentHrAlg extends FragmentOsdBaseClass {
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         // Inflate the layout for this fragment
-        View rootView = inflater.inflate(R.layout.fragment_hr_alg, container, false);
+        View rootView = inflater.inflate(mInAll ? R.layout.fragment_hr_alg_all : R.layout.fragment_hr_alg, container, false);
         mLineChart = rootView.findViewById(R.id.lineChart);
         setupChart();
         mChartInHistoryMode = true;   // setupChart() configures the 10 minute history graph
@@ -119,7 +119,7 @@ public class FragmentHrAlg extends FragmentOsdBaseClass {
 
             // Shown because of "show all algorithms" but not selected by the user.
             SdData sd = mConnection.mSdServer.mSdData;
-            if (!applyAlgorithmState(sd.dataTimeMillis == 0 || sd.mHRAlarmActive, isShowAllAlgs())) {
+            if (mInAll && !applyAlgorithmState(sd.dataTimeMillis == 0 || sd.mHRAlarmActive, isShowAllAlgs())) {
                 return;
             }
 
@@ -138,7 +138,7 @@ public class FragmentHrAlg extends FragmentOsdBaseClass {
                         .toString());
 
                 // (Re)configure the graph when the display mode has been changed in the settings.
-                boolean history = isHistoryMode();
+                boolean history = useHistoryGraph(true);   // normal tab: always the 10 minute history
                 if (mChartInHistoryMode == null || mChartInHistoryMode != history) {
                     if (history) {
                         setupChart();
