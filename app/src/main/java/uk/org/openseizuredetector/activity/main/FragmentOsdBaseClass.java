@@ -37,6 +37,15 @@ public class FragmentOsdBaseClass extends Fragment {
     final Handler updateUiHandler = new Handler(Looper.getMainLooper());
     Timer mUiTimer;
     protected View mRootView;
+
+    /** Argument (boolean): the fragment is a section inside the "ALL" tab (see FragmentAll). */
+    public static final String ARG_IN_ALL = "in_all";
+    /**
+     * True if this fragment is a section of the "ALL" tab, false if it is a normal tab. Inside
+     * ALL the fragments use the *_all layouts, the user's "graphs over 10 minutes" option,
+     * pinch zoom and the "show all algorithms" option; the normal tabs behave as they always did.
+     */
+    protected boolean mInAll = false;
     private ScrollView mCachedScrollView;
     private long mLastDataTime = 0;
     private long mLastAlarmState = Long.MIN_VALUE;
@@ -71,6 +80,8 @@ public class FragmentOsdBaseClass extends Fragment {
 
         super.onCreate(savedInstanceState);
         Log.i(TAG, "onCreate()");
+        Bundle args = getArguments();
+        mInAll = args != null && args.getBoolean(ARG_IN_ALL, false);
         mContext = getContext();
         mUtil = new OsdUtil(mContext, updateUiHandler);
         mConnection = new SdServiceConnection(mContext);
@@ -163,14 +174,17 @@ public class FragmentOsdBaseClass extends Fragment {
                         // Skip all drawing while this fragment is scrolled out of view. When it
                         // scrolls back in, force a full refresh instead of waiting up to 5 s
                         // for the next data period.
-                        if (!isOnScreen()) {
-                            mWasOnScreen = false;
-                            return;
-                        }
-                        if (!mWasOnScreen) {
-                            mWasOnScreen = true;
-                            mLastDataTime = 0;
-                            mLastThrottledUpdateMillis = 0;
+                        // (Only for sections of the ALL tab: a normal tab fills the screen.)
+                        if (mInAll) {
+                            if (!isOnScreen()) {
+                                mWasOnScreen = false;
+                                return;
+                            }
+                            if (!mWasOnScreen) {
+                                mWasOnScreen = true;
+                                mLastDataTime = 0;
+                                mLastThrottledUpdateMillis = 0;
+                            }
                         }
 
                         boolean isBound = mConnection.mBound && mConnection.mSdServer != null
@@ -290,7 +304,16 @@ public class FragmentOsdBaseClass extends Fragment {
     }
 
     /**
-     * Advanced Mode option "graphs over 10 minutes". True: graphs show the history of the last
+     * Which graph version to show. In the ALL tab: the user's option "graphs over 10 minutes".
+     * In a normal tab: always tabDefault, which is how that tab has always shown its graph
+     * (false = real time for OSD and Flap, true = 10 minute history for HR, Fall and ML).
+     */
+    protected boolean useHistoryGraph(boolean tabDefault) {
+        return mInAll ? isHistoryMode() : tabDefault;
+    }
+
+    /**
+     * Advanced Mode option "graphs over 10 minutes" (applies to the ALL tab only). True: graphs show the history of the last
      * 10 minutes. False (default): graphs show "real time" data, i.e. the latest 5 second period.
      */
     protected boolean isHistoryMode() {

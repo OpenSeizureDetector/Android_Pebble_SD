@@ -2,12 +2,14 @@
 <!-- New strings for the Advanced Mode main display (scrolling sections instead of tabs).
      Add translations in the matching values-xx/ folders as needed. -->
 <resources>
+    <string name="tab_all">ALL</string>
+
     <string name="advanced_show_all_algs">Show all algorithms</string>
-    <string name="advanced_show_all_algs_summary">Also show the algorithms that are not selected, marked as not selected</string>
+    <string name="advanced_show_all_algs_summary">In the ALL tab, also show the algorithms that are not selected, marked as not selected</string>
     <string name="advanced_graph_10min">Graphs over 10 minutes</string>
-    <string name="advanced_graph_10min_summary">Off: graphs show the latest 5 second data (real time). On: graphs show the last 10 minutes</string>
+    <string name="advanced_graph_10min_summary">In the ALL tab. Off: graphs show the latest 5 second data (real time). On: graphs show the last 10 minutes</string>
     <string name="advanced_section_order_title">Order of the sections</string>
-    <string name="advanced_section_order_summary">Choose the order in which the sections are listed on the main display</string>
+    <string name="advanced_section_order_summary">Choose the order in which the sections are listed in the ALL tab</string>
     <string name="advanced_section_order_hint">Use the arrows, or press and hold a row and drag it.</string>
     <string name="advanced_section_order_reset">Default order</string>
 

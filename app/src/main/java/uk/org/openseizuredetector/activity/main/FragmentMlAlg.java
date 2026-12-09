@@ -46,7 +46,7 @@ public class FragmentMlAlg extends FragmentOsdBaseClass {
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
-        View rootView = inflater.inflate(R.layout.fragment_ml_alg, container, false);
+        View rootView = inflater.inflate(mInAll ? R.layout.fragment_ml_alg_all : R.layout.fragment_ml_alg, container, false);
         historyChart = rootView.findViewById(R.id.seizure_history_chart);
         setupChart();
         mChartInHistoryMode = true;   // setupChart() configures the 10 minute history graph
@@ -67,7 +67,7 @@ public class FragmentMlAlg extends FragmentOsdBaseClass {
             SdData sdData = mConnection.mSdServer.mSdData;
 
             // Shown because of "show all algorithms" but not selected by the user.
-            if (!applyAlgorithmActiveState(sdData.dataTimeMillis == 0 || sdData.mCnnAlarmActive)) {
+            if (mInAll && !applyAlgorithmActiveState(sdData.dataTimeMillis == 0 || sdData.mCnnAlarmActive)) {
                 return;
             }
 
@@ -81,7 +81,7 @@ public class FragmentMlAlg extends FragmentOsdBaseClass {
             updateIndividualModelDisplay(sdData);
 
             // (Re)configure the graph when the display mode has been changed in the settings.
-            boolean history = isHistoryMode();
+            boolean history = useHistoryGraph(true);   // normal tab: always the 10 minute history
             if (mChartInHistoryMode == null || mChartInHistoryMode != history) {
                 if (history) {
                     setupChart();
