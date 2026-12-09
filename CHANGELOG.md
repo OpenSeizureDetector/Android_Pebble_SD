@@ -4,6 +4,7 @@
     - Introduced customisable advanced mode display layout.
     - Introduced a check of the PineTime firmware version to prompt for upgrade if necessary (Issue #348)
     - Added the ability to search for another OSD device to simplify Network Datasource setup (Issue #366)
+    - Removed validation of networkd datasource ip address to allow hostnames to be used as well.
     V5.1.5
     - Added additional string translations.
     - Fixed issue with PineTime (BLE2) data source not always shuttindg down cleanly.
