@@ -62,6 +62,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import android.provider.Settings;
+import uk.org.openseizuredetector.utils.LocalNetworkPermission;
 import androidx.preference.PreferenceManager;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -130,6 +134,13 @@ public class MainActivity2 extends AppCompatActivity {
     final Handler serverStatusHandler = new Handler(Looper.getMainLooper());
     private Handler mHandler = new Handler(Looper.getMainLooper());
 
+    // -- Android 17+ local network permission (needed for the web server and the "Network" data source) --
+    private boolean mAskLocalNetworkPermission = false;   // true only on a real app start, not on rotation
+    private boolean mWaitingForLocalNetwork = false;      // web server is off until the permission is granted
+    private final ActivityResultLauncher<String> mLocalNetworkPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                    this::onLocalNetworkPermissionResult);
+
     // -- PineTime "Update Firmware?" prompt --
     private final PineTimeFirmwareChecker mFwChecker = new PineTimeFirmwareChecker();
     private int mFwCheckAttempts = 0;
@@ -150,6 +161,7 @@ public class MainActivity2 extends AppCompatActivity {
         setContentView(R.layout.activity_main2);
         // Screen rotation etc. re-creates the activity: do not ask again. A real app start does ask.
         if (savedInstanceState != null) mFwChecker.markDone();
+        mAskLocalNetworkPermission = (savedInstanceState == null);
 
         Log.i(TAG, "onCreate()");
 
@@ -283,7 +295,7 @@ public class MainActivity2 extends AppCompatActivity {
             }
         }
 
-
+        if (!isFinishing()) checkLocalNetworkPermission();
     }
 
     @Override
@@ -407,6 +419,12 @@ public class MainActivity2 extends AppCompatActivity {
 
         // Force the screen to stay on when the app is running
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        // Permission may have been granted in the system settings while we were paused.
+        if (mWaitingForLocalNetwork && LocalNetworkPermission.isGranted(this)) {
+            mWaitingForLocalNetwork = false;
+            startWebServerAfterPermission();
+        }
 
         // PineTime firmware check (skipped inside the checker when "Developer Mode" is checked)
         if (!mFwChecker.isDone()) {
@@ -717,6 +735,64 @@ public class MainActivity2 extends AppCompatActivity {
         @Override
         public boolean containsItem(long itemId) {
             return mTabIds.contains((int) itemId);
+        }
+    }
+
+    // ---- Android 17+ local network permission -------------------------------------------------
+
+    /**
+     * Android 17 blocks all LAN traffic for apps targeting SDK 37 unless ACCESS_LOCAL_NETWORK is
+     * granted.  Android 16 and older neither know nor need it, so this does nothing there.
+     * It is needed for every data source: the web server (incoming) and "Network" (outgoing).
+     */
+    private void checkLocalNetworkPermission() {
+        if (!LocalNetworkPermission.isRequired()) return;        // Android 16 and older
+        if (LocalNetworkPermission.isGranted(this)) return;
+        mWaitingForLocalNetwork = true;
+        if (!mAskLocalNetworkPermission) return;                 // already asked since app start
+        mAskLocalNetworkPermission = false;
+        Log.i(TAG, "checkLocalNetworkPermission(): not granted - asking user");
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.local_network_permission_title)
+                .setMessage(R.string.local_network_permission_message)
+                .setPositiveButton(android.R.string.ok, (d, w) ->
+                        mLocalNetworkPermissionLauncher.launch(LocalNetworkPermission.PERMISSION))
+                .setNegativeButton(R.string.local_network_not_now, null)
+                .show();
+    }
+
+    private void onLocalNetworkPermissionResult(boolean granted) {
+        Log.i(TAG, "onLocalNetworkPermissionResult(): granted=" + granted);
+        if (granted) {
+            mWaitingForLocalNetwork = false;
+            startWebServerAfterPermission();
+            return;
+        }
+        // Denied (possibly "don't ask again"): the web page and the Network data source stay
+        // off, but watch monitoring and SMS alerts are not affected.
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.local_network_permission_title)
+                .setMessage(R.string.local_network_permission_denied)
+                .setPositiveButton(R.string.local_network_open_settings, (d, w) -> {
+                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", getPackageName(), null));
+                    startActivity(i);
+                })
+                .setNegativeButton(R.string.local_network_not_now, null)
+                .show();
+    }
+
+    /** Tell the running service that it may now start the web server. */
+    private void startWebServerAfterPermission() {
+        if (mConnection != null && mConnection.mBound && mConnection.mSdServer != null) {
+            mConnection.mSdServer.retryWebServerStart();
+        } else {
+            // Service not bound yet - try again shortly (it re-checks the permission itself).
+            mHandler.postDelayed(() -> {
+                if (mConnection != null && mConnection.mBound && mConnection.mSdServer != null) {
+                    mConnection.mSdServer.retryWebServerStart();
+                }
+            }, 1000);
         }
     }
 
