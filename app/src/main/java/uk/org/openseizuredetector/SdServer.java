@@ -109,6 +109,7 @@ import uk.org.openseizuredetector.utils.LocationFinder;
 import uk.org.openseizuredetector.utils.SdLocationReceiver;
 import uk.org.openseizuredetector.utils.OsdUtil;
 import uk.org.openseizuredetector.webserver.SdWebServer;
+import uk.org.openseizuredetector.utils.LocalNetworkPermission;
 import uk.org.openseizuredetector.activity.auth.AuthenticateActivity;
 import uk.org.openseizuredetector.activity.logging.LogManagerControlActivity;
 import uk.org.openseizuredetector.activity.main.MainActivity2;
@@ -2237,6 +2238,14 @@ public class SdServer extends Service implements SdDataReceiver {
             stopWebServer();   // in case one is still running from a previous data source
             return;
         }
+        // Android 17+: without the local network permission the system silently drops every
+        // incoming LAN connection, so do not start a server nobody can reach.  The UI asks for
+        // the permission and then calls retryWebServerStart().
+        if (!LocalNetworkPermission.isGranted(this)) {
+            Log.w(TAG, "startWebServer(): ACCESS_LOCAL_NETWORK not granted - web server not started");
+            stopWebServer();
+            return;
+        }
         if (webServer == null) {
             webServer = new SdWebServer(getApplicationContext(), mSdData, this);
             try {
@@ -2251,6 +2260,15 @@ public class SdServer extends Service implements SdDataReceiver {
         }
 
 
+    }
+
+    /**
+     * Called by the UI after the user has granted the local network permission (Android 17+),
+     * so the web server can start without restarting the whole service.
+     */
+    public void retryWebServerStart() {
+        Log.i(TAG, "retryWebServerStart()");
+        startWebServer();
     }
 
     /**
