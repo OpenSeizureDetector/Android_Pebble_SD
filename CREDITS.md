@@ -4,6 +4,7 @@ CREDITS
 ## Contributors 
 Thank you to the following people who have contributed to this app:
 
+ * [jbmalfilattre](https://github.com/jbmalfilattre) - Translations, improvements to usability in V5.1 and V5.2, especially network datasource setup and PineTime firmware updating.
  * [Bram Regtien](https://github.com/aroonpro) - A lot of the ideas for improvements included in Version 5.
  * [Jamie Pordoy](https://jpordoy.github.io/) - Support with Machine Learning algorithm development.
  * [Pierre Bonneau](https://github.com/pmithrandir) - HR Algorithms implementation
