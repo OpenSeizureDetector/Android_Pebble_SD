@@ -1019,7 +1019,7 @@
     <string name="no_more_unvalidated_events_to_modify">No more unvalidated events to modify.</string>
     <string name="tab_all">ALL</string>
     <string name="advanced_show_all_algs">Show all algorithms</string>
-    <string name="advanced_show_all_algs_summary">In the ALL tab, also show the algorithms that are not selected, marked as not selected</string>
+    <string name="advanced_show_all_algs_summary">In the ALL tab, also show the algorithms that are currently not selected</string>
     <string name="advanced_graph_10min">Graphs over 10 minutes</string>
     <string name="advanced_graph_10min_summary">In the ALL tab. Off: graphs show the latest 5 second data (real time). On: graphs show the last 10 minutes</string>
     <string name="advanced_section_order_title">Order of the sections</string>
