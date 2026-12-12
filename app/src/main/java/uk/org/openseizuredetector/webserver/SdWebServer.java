@@ -56,6 +56,18 @@ public class SdWebServer extends NanoHTTPD {
         mSdData = sdData;
     }
 
+
+    /**
+     * check whether the provided token string is a valid token for the web server.
+     * @param token the token string to check
+     * @return true if the token is valid, false otherwise
+     * @FIXME: this is a temporary method until we implement proper authentication
+     */
+    private boolean isValidToken(String token) {
+        Log.w(TAG, "isValidToken() token=" + token + " returning true because authentication is disabled");
+        return true;
+    }
+
     @Override
     public Response serve(IHTTPSession session) {
         String uri;
@@ -86,11 +98,52 @@ public class SdWebServer extends NanoHTTPD {
         Log.v(TAG, "WebServer.serve() - uri=" + uri + " Method=" + method.toString());
         String answer = "{'msg': 'Error - you should not see this message! - Something wrong in WebServer.serve()'}";
 
+        // Debugging parameters and headers by echoing to the log.
         Iterator it = parameters.keySet().iterator();
         while (it.hasNext()) {
             Object key = it.next();
             Object value = parameters.get(key);
-            //Log.v(TAG,"Request parameters - key="+key+" value="+value);
+            Log.v(TAG,"Request parameters - key="+key+" value="+value);
+        }
+        it = header.keySet().iterator();
+        while (it.hasNext()) {
+            Object key = it.next();
+            Object value = header.get(key);
+            Log.v(TAG,"Request header - key="+key+" value="+value);
+        }
+
+        // We allow unauthenticated requests from localhost (127.0.0.1)
+        boolean isLocalhostRequest = false;
+        if (header.get("remote-addr") != null) {
+            Log.v(TAG, "Request from remote address: " + header.get("remote-addr"));
+            if (header.get("remote-addr").equals("127.0.0.1")) {
+                Log.v(TAG, "Request from localhost - authentication not required");
+                isLocalhostRequest = true;
+            }
+        }
+
+        // Extract the supplied authorization token from the request header
+        String authHeader = header.get("authorization"); // NanoHTTPD lowercases header keys
+        String token = null;
+        if (authHeader != null) {
+            // Match "Bearer <token>" case-insensitively on "Bearer"
+            if (authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                token = authHeader.substring(7).trim();
+            }
+        }
+
+        // Reject the request as unauthorized if the token is invalid and the request is not from localhost
+        if ((token == null || token.isEmpty() || !isValidToken(token)) && !isLocalhostRequest) {
+            Log.i(TAG, "Unauthorized request - token is null or invalid and not from localhost");
+            Response unauthorized = new Response(
+                    Response.Status.UNAUTHORIZED,
+                    NanoHTTPD.MIME_PLAINTEXT,
+                    "Unauthorized"
+            );
+            unauthorized.addHeader("WWW-Authenticate", "Bearer");
+            return unauthorized;
+        } else {
+            Log.v(TAG, "Authorized request - token is valid or from localhost");
         }
 
         if (uri.equals("/")) uri = "/index.html";
