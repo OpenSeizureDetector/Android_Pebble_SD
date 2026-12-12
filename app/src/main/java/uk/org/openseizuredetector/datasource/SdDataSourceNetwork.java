@@ -3,6 +3,7 @@ package uk.org.openseizuredetector.datasource;
 import uk.org.openseizuredetector.data.SdData;
 import uk.org.openseizuredetector.data.AlarmState;
 import uk.org.openseizuredetector.utils.BackgroundTaskExecutor;
+import uk.org.openseizuredetector.utils.LocalNetworkPermission;
 import uk.org.openseizuredetector.discovery.OsdServiceDiscovery;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -142,6 +143,24 @@ public class SdDataSourceNetwork extends SdDataSource {
      */
     public void downloadSdData() {
         Log.v(TAG, "downloadSdData()");
+
+        // Android 17+: without the local network permission every LAN request just times out.
+        // Report that clearly instead of opening connections that cannot succeed.  The check is
+        // repeated on every call, so data flows as soon as the permission is granted.
+        if (!LocalNetworkPermission.isGranted(mContext)) {
+            Log.w(TAG, "downloadSdData() - local network permission not granted");
+            final SdData errorData = new SdData();
+            errorData.serverOK = false;
+            errorData.watchConnected = false;
+            errorData.watchAppRunning = false;
+            errorData.alarmState = AlarmState.NETFAULT;
+            errorData.alarmPhrase = "Warning - Local network permission missing";
+            if (mMainHandler == null) mMainHandler = new Handler(Looper.getMainLooper());
+            mMainHandler.post(() -> {
+                if (isRunning()) mSdDataReceiver.onSdDataFault(errorData);
+            });
+            return;
+        }
 
         BackgroundTaskExecutor.execute(
             () -> {
@@ -334,6 +353,10 @@ public class SdDataSourceNetwork extends SdDataSource {
 
     private synchronized void startRediscovery() {
         if (mServerServiceName.isEmpty() || mDiscovery != null) return;
+        if (!LocalNetworkPermission.isGranted(mContext)) {
+            Log.w(TAG, "startRediscovery(): local network permission not granted - not searching");
+            return;
+        }
         Log.i(TAG, "startRediscovery(): looking for '" + mServerServiceName + "'");
         if (mMainHandler == null) mMainHandler = new Handler(Looper.getMainLooper());
         mDiscovery = new OsdServiceDiscovery(mContext, new OsdServiceDiscovery.Listener() {

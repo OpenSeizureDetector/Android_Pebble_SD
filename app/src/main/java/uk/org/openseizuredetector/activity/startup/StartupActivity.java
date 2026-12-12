@@ -48,6 +48,10 @@ import androidx.preference.PreferenceManager;
 import android.text.SpannableString;
 import android.text.util.Linkify;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import android.provider.Settings;
+import uk.org.openseizuredetector.utils.LocalNetworkPermission;
 import androidx.core.text.HtmlCompat;
 import androidx.core.text.util.LinkifyCompat;
 import uk.org.openseizuredetector.data.logging.Log;
@@ -110,6 +114,15 @@ public class StartupActivity extends AppCompatActivity {
     private boolean mIsShuttingDown = false;
     private boolean mServerStopRequested = false;
     private Drawable mDefaultIndeterminateDrawable = null;
+
+    // Android 17+ local network permission (web page, "Network" data source)
+    private static final int LN_NOT_ASKED = 0;
+    private static final int LN_ASKING = 1;
+    private static final int LN_DECIDED = 2;
+    private int mLocalNetworkState = LN_NOT_ASKED;
+    private final ActivityResultLauncher<String> mLocalNetworkPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                    this::onLocalNetworkPermissionResult);
 
 
     public final String[] REQUIRED_PERMISSIONS = {
@@ -555,6 +568,26 @@ public class StartupActivity extends AppCompatActivity {
                         tv.setTextColor(ContextCompat.getColor(getApplicationContext(), R.color.status_warning_text));
                         requestLocationPermissions2();
                         allOk = false;
+                    }
+                }
+
+                // Android 17+: LAN access needs the local network permission (web page for other
+                // devices, and the "Network" data source).  Ask before the server is started.
+                // Without it the Network data source cannot work, so wait here for it; for all
+                // other data sources only the web page is lost, so carry on after the user decided.
+                if (allOk && !LocalNetworkPermission.isGranted(StartupActivity.this)) {
+                    boolean networkSource = mSdDataSourceName.equals("Network");
+                    if (mLocalNetworkState == LN_NOT_ASKED) {
+                        Log.i(TAG, "serverStatusRunnable(): local network permission NOT granted - asking");
+                        requestLocalNetworkPermission();
+                        allOk = false;
+                    } else if (mLocalNetworkState == LN_ASKING || networkSource) {
+                        allOk = false;
+                    }
+                    if (!allOk) {
+                        tv.setText(getString(R.string.local_network_permission_warning));
+                        tv.setBackgroundColor(ContextCompat.getColor(getApplicationContext(), R.color.status_warning_background));
+                        tv.setTextColor(ContextCompat.getColor(getApplicationContext(), R.color.status_warning_text));
                     }
                 }
             } else {
@@ -1197,6 +1230,46 @@ public class StartupActivity extends AppCompatActivity {
             AlertDialog btDialog = alertDialogBuilder.create();
             btDialog.show();
         }
+    }
+
+    public void requestLocalNetworkPermission() {
+        if (!LocalNetworkPermission.isRequired()) return;   // Android 16 and older
+        if (mLocalNetworkState != LN_NOT_ASKED) {
+            Log.i(TAG, "requestLocalNetworkPermission() - already asked - not doing anything");
+            return;
+        }
+        mLocalNetworkState = LN_ASKING;
+        LocalNetworkPermission.markPromptShown();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.local_network_permission_title)
+                .setMessage(R.string.local_network_permission_message)
+                .setCancelable(false)
+                .setPositiveButton(getString(R.string.okBtnTxt), (dialog, id) -> {
+                    dialog.cancel();
+                    Log.i(TAG, "requestLocalNetworkPermission(): launching permission request");
+                    mLocalNetworkPermissionLauncher.launch(LocalNetworkPermission.PERMISSION);
+                })
+                .show();
+    }
+
+    private void onLocalNetworkPermissionResult(boolean granted) {
+        Log.i(TAG, "onLocalNetworkPermissionResult(): granted=" + granted);
+        mLocalNetworkState = LN_DECIDED;
+        if (granted) {
+            mHandler.post(serverStatusRunnable);
+            return;
+        }
+        // Do not let the status check open MainActivity2 over this dialog.
+        mDialogDisplayed = true;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.local_network_permission_title)
+                .setMessage(R.string.local_network_permission_denied)
+                .setPositiveButton(R.string.local_network_open_settings, (d, w) ->
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", getPackageName(), null))))
+                .setNegativeButton(R.string.local_network_not_now, null)
+                .setOnDismissListener(d -> mDialogDisplayed = false)
+                .show();
     }
 
     public void requestActivityPermissions() {
