@@ -10,6 +10,152 @@ This document describes the built-in HTTP endpoints served by the app's NanoHTTP
 
 ---
 
+## Authentication
+
+The web server implements a **PIN-based authentication system** for secure remote access:
+
+### Authentication Flow
+
+1. **Host initiates pairing:** Calls `POST /auth/session` from localhost (127.0.0.1)
+2. **Host displays PIN:** 6-digit PIN shown on host device screen for 60 seconds
+3. **Remote device authenticates:** Submits PIN via `POST /auth/connect`
+4. **Bearer token issued:** Remote device receives 128-bit bearer token
+5. **Future requests:** Remote device uses token in `Authorization: Bearer <token>` header
+
+### Endpoints
+
+#### `POST /auth/session`
+
+Creates a new pairing session with a 60-second validity window.
+
+**Access:** Localhost only (127.0.0.1). Remote access is rejected with HTTP 403.
+
+**Request:** None (POST body ignored)
+
+**Response (HTTP 200):**
+```json
+{
+  "status": "ok",
+  "pin": "482917",
+  "expiresIn": 60
+}
+```
+
+- `pin`: 6-digit random PIN (100000-999999)
+- `expiresIn`: Seconds until PIN expires
+
+**Security:**
+- One session at a time (new session invalidates old PIN)
+- PIN is single-use (cleared after validation)
+- Cannot be reused even within validity window
+
+---
+
+#### `POST /auth/connect`
+
+Remote device submits PIN to authenticate and receive bearer token.
+
+**Access:** Any IP address (not restricted)
+
+**Request body (JSON):**
+```json
+{
+  "pin": "482917"
+}
+```
+
+**Response (HTTP 200 on success):**
+```json
+{
+  "status": "ok",
+  "token": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+  "expiresIn": 86400
+}
+```
+
+- `token`: 32-character hex bearer token (128 bits)
+- `expiresIn`: Token validity in seconds (24 hours)
+
+**Response (HTTP 401 on failure):**
+```json
+{
+  "status": "error",
+  "message": "Invalid or expired PIN",
+  "expiresIn": 45
+}
+```
+
+**Rate Limiting:**
+- 5 failed attempts per IP → 5-minute lockout
+- After lockout, all requests from that IP fail (even with correct PIN)
+- Lockout is per-IP (other IPs unaffected)
+- Lockout persists across sessions
+
+**Security:**
+- PIN must match active session
+- PIN must not be expired
+- IP must not be locked out
+- Exact case-sensitive match required
+
+---
+
+#### `GET /auth/status`
+
+Check if a pairing session is currently active.
+
+**Access:** Any IP address (not restricted)
+
+**Request:** None
+
+**Response (HTTP 200):**
+```json
+{
+  "hasActiveSession": true,
+  "expiresIn": 45
+}
+```
+
+**Response when no session:**
+```json
+{
+  "hasActiveSession": false
+}
+```
+
+---
+
+### Protected Endpoints
+
+The following endpoints require bearer token authentication when any token is stored:
+
+- `GET /` (root web page)
+- `GET /index.html`
+- `GET /data`
+- `POST /data`
+- `GET /settings`
+- `POST /config`
+- `GET /config`
+- `GET /logs`
+- `GET /logs/<filename>`
+
+**Authentication header:**
+```
+Authorization: Bearer <token>
+```
+
+**Localhost Bypass:**
+Requests from `127.0.0.1` (localhost) bypass authentication even when token is stored.
+
+**PIN Entry Form:**
+If token is stored but request lacks valid bearer token:
+- Returns HTTP 401 (Unauthorized)
+- Returns HTML form for PIN entry
+- User enters PIN to get token
+- Browser stores token in localStorage
+- Automatically sends token in future requests
+
+---
+
 ## Endpoints
 
 ### `GET /data`

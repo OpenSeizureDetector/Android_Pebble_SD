@@ -553,11 +553,29 @@ public class MainActivity2 extends AppCompatActivity {
             Log.i(TAG, "action_about");
             showAbout();
             return true;
+        } else if (itemId == R.id.action_connect) {
+            Log.i(TAG, "action_connect");
+            launchConnectActivity();
+            return true;
         }
 
         return super.onOptionsItemSelected(item);
     }
 
+    /**
+     * Launch the Connect Activity to display PIN and QR code for remote device pairing.
+     */
+    private void launchConnectActivity() {
+        try {
+            Intent connectIntent = new Intent(
+                    MainActivity2.this,
+                    ConnectActivity.class);
+            startActivity(connectIntent);
+        } catch (Exception ex) {
+            Log.e(TAG, "exception starting ConnectActivity: " + ex.toString());
+            mUtil.showToast(getString(R.string.error_starting_connect_activity));
+        }
+    }
 
     /**
      * Returns the ids (TAB_*) of the tabs to show, in screen order. A tab whose algorithm
