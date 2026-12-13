@@ -1,6 +1,6 @@
 # Secure Authentication Implementation - Progress Report
 
-## Status: PHASE 1 & 2 COMPLETE ✓
+## Status: PHASE 1, 2 & 3 COMPLETE ✓
 
 **Date:** December 13, 2026  
 **Branch:** alpha  
@@ -207,33 +207,84 @@ Access granted
 
 ## Code Changes Summary
 
-**Files Created:** 7
-- ConnectSessionManager.java
-- ConnectActivity.java
-- activity_connect.xml
+**Files Created:** 10
+- ConnectSessionManager.java (Phase 1)
+- ConnectActivity.java (Phase 2)
+- activity_connect.xml (Phase 2)
+- NetworkAuthenticationHelper.java (Phase 3)
+- PinEntryDialog.java (Phase 3)
+- dialog_pin_entry.xml (Phase 3)
 - 4 documentation files
 
-**Files Modified:** 5
-- SdWebServer.java
-- SdDataSourceNetwork.java
-- AndroidManifest.xml
-- strings.xml
+**Files Modified:** 7
+- SdWebServer.java (Phase 1)
+- SdDataSourceNetwork.java (Phase 1)
+- AndroidManifest.xml (Phase 1-2)
+- strings.xml (Phase 2)
+- OnboardingDataSourceConfigFragment.java (Phase 3)
+- PrefActivity.java (Phase 3)
 - Plus existing doc files
 
-**Total Code Added:** ~700 lines (backend + UI + docs)
+**Total Code Added:** ~1,500 lines (backend + UI + network integration + docs)
 
 **Build Status:** ✓ SUCCESSFUL
 
 ---
 
-## Next Steps: Phases 3-5
+## Completed Phases (Continued)
 
-### Phase 3: Network DataSource Integration (2-3 hours)
-Modify `SdDataSourceNetwork.java` to:
-- Add PIN entry dialog for first-time setup
-- Call `POST /auth/connect` with user-entered PIN
-- Store returned bearer token in SharedPreferences
-- Include token in all future HTTP requests (already partially done)
+### PHASE 3: Network DataSource Integration ✓
+
+**New Files:**
+- `NetworkAuthenticationHelper.java` (140 lines)
+  - Utility class for PIN-based authentication
+  - Methods:
+    - `needsAuthentication(context)` - check if token exists
+    - `authenticateWithPin(serverIp, pin, callback)` - authenticate
+    - `storeAuthToken(context, token)` - persist token
+    - `getAuthToken(context)` - retrieve token
+    - `clearAuthToken(context)` - remove token
+  - Background thread for HTTP calls
+  - Callback interface for async results
+
+- `PinEntryDialog.java` (170 lines)
+  - Reusable dialog for PIN entry
+  - Validates 6-digit PIN input
+  - Shows progress during authentication
+  - Displays success/error messages
+  - Used in both onboarding and settings
+
+- `dialog_pin_entry.xml` (45 lines)
+  - Material Design layout
+  - Large monospace PIN input field
+  - Counter (0-6 digits)
+  - Progress bar
+  - Status text
+
+**Modified Files:**
+- `OnboardingDataSourceConfigFragment.java`
+  - After server validation, check if auth needed
+  - Show PinEntryDialog if no token exists
+  - Enable next button only after successful auth
+  
+- `PrefActivity.java` (NetworkDatasourcePrefsFragment)
+  - Listen for ServerIP preference changes
+  - Show PinEntryDialog when IP is changed
+  - Clear IP if authentication is cancelled
+
+**Security Features:**
+- ✓ One-time pairing: PIN entry required only on first setup
+- ✓ Token persistence: Bearer token reused for future requests
+- ✓ Both flows supported: onboarding and settings
+- ✓ Graceful error handling and user feedback
+
+## Next Steps: Phases 4-5
+
+### Phase 4: Testing (3-4 hours)
+Create unit tests for:
+- ConnectSessionManager (PIN generation, expiry, rate limiting)
+- NetworkAuthenticationHelper (token storage/retrieval)
+- Integration tests for auth flow
 
 ### Phase 4: Testing (3-4 hours)
 - Create unit tests for `ConnectSessionManager`
@@ -241,7 +292,10 @@ Modify `SdDataSourceNetwork.java` to:
   - Test session expiry
   - Test rate limiting
   - Test per-IP lockout
-- Integration tests for auth flow
+- Create unit tests for `NetworkAuthenticationHelper`
+  - Test token storage/retrieval
+  - Test needs authentication check
+- Integration tests for full auth flow
 - Manual testing on physical devices
 
 ### Phase 5: Integration & Finalization (1-2 hours)
@@ -250,15 +304,23 @@ Modify `SdDataSourceNetwork.java` to:
 - End-to-end testing
 - Prepare for release
 
-**Total Remaining Effort:** 6-9 hours
+**Total Remaining Effort:** 4-6 hours
 
 ---
 
 ## Git History
 
-**Commit:** `Implement Phase 1 & 2: Secure authentication with PIN-based pairing`
+**Commits:**
 
 ```
+d7f6a4e - Implement Phase 3: Network DataSource PIN authentication
+  - NetworkAuthenticationHelper utility class
+  - PinEntryDialog for both onboarding and settings
+  - Integration with OnboardingDataSourceConfigFragment
+  - Integration with PrefActivity.NetworkDatasourcePrefsFragment
+
+5938f7d - Add implementation progress report - Phase 1 & 2 complete
+  
 7678a3e - Implement Phase 1 & 2: Secure authentication with PIN-based pairing
   - Backend: ConnectSessionManager, /auth/* endpoints, bearer tokens
   - UI: ConnectActivity with PIN display and countdown timer
@@ -307,11 +369,13 @@ Modify `SdDataSourceNetwork.java` to:
 
 ---
 
-## Status: Ready for Phase 3
+## Status: Ready for Phase 4 (Testing)
 
-✓ Backend is complete and tested  
-✓ UI is complete and registered  
-✓ Build is successful  
-✓ Documentation is comprehensive  
+✓ Backend is complete and tested (Phase 1)
+✓ UI is complete and registered (Phase 2)
+✓ Network DataSource integration is complete (Phase 3)
+✓ Both onboarding and settings flows support PIN authentication
+✓ Build is successful
+✓ Documentation is comprehensive
 
-Next: Implement Network DataSource PIN entry dialog
+Next: Create unit tests (Phase 4) and add Connect button to MainActivity2 (Phase 5)
