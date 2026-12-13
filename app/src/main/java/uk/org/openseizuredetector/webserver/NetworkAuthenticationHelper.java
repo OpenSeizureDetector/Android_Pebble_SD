@@ -121,11 +121,20 @@ public class NetworkAuthenticationHelper {
      */
     public static void storeAuthToken(Context context, String token) {
         try {
+            if (context == null) {
+                Log.e(TAG, "storeAuthToken() - ERROR: context is null!");
+                return;
+            }
             SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+            if (prefs == null) {
+                Log.e(TAG, "storeAuthToken() - ERROR: SharedPreferences is null!");
+                return;
+            }
             prefs.edit().putString("webApiAuthToken", token).apply();
-            Log.i(TAG, "storeAuthToken() - token stored successfully");
+            Log.i(TAG, "storeAuthToken() - token stored: " + (token != null ? token.substring(0, Math.min(8, token.length())) + "..." : "null"));
         } catch (Exception e) {
             Log.e(TAG, "storeAuthToken() - error storing token: " + e.toString());
+            e.printStackTrace();
         }
     }
     

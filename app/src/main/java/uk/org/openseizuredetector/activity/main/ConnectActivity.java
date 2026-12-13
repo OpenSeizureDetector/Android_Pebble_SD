@@ -86,8 +86,16 @@ public class ConnectActivity extends AppCompatActivity {
                     // Host device automatically gets a token so it doesn't need to authenticate
                     // This allows the host to access the web interface without entering PIN
                     String hostToken = generateHostToken();
+                    Log.d(TAG, "Generated host token: " + hostToken.substring(0, 8) + "...");
                     NetworkAuthenticationHelper.storeAuthToken(ConnectActivity.this, hostToken);
-                    Log.d(TAG, "Host device token stored: " + hostToken.substring(0, 8) + "...");
+                    
+                    // Verify token was actually stored
+                    String verifyToken = NetworkAuthenticationHelper.getAuthToken(ConnectActivity.this);
+                    if (verifyToken != null) {
+                        Log.d(TAG, "Host device token stored successfully and verified!");
+                    } else {
+                        Log.e(TAG, "ERROR: Token was not stored - verification failed!");
+                    }
 
                     mHandler.post(this::displayPinAndQR);
                     mHandler.post(this::startTimer);
