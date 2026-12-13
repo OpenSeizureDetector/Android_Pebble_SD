@@ -1,5 +1,6 @@
 package uk.org.openseizuredetector.activity.main;
 
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Build;
@@ -8,12 +9,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.PreferenceManager;
 
 import android.os.Bundle;
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.data.logging.Log;
 import uk.org.openseizuredetector.utils.OsdUtil;
+import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -36,9 +40,11 @@ public class ConnectActivity extends AppCompatActivity {
     private ImageView qrImageView;
     private TextView timerTextView;
     private CountDownTimer countDownTimer;
+    private CountDownTimer pollTimer;
     private String currentPin;
     private OsdUtil mUtil;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private boolean tokenStored = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -76,6 +82,12 @@ public class ConnectActivity extends AppCompatActivity {
                     String response = readStream(is);
                     JSONObject json = new JSONObject(response);
                     currentPin = json.getString("pin");
+                    
+                    // Host device automatically gets a token so it doesn't need to authenticate
+                    // This allows the host to access the web interface without entering PIN
+                    String hostToken = generateHostToken();
+                    NetworkAuthenticationHelper.storeAuthToken(ConnectActivity.this, hostToken);
+                    Log.d(TAG, "Host device token stored: " + hostToken.substring(0, 8) + "...");
 
                     mHandler.post(this::displayPinAndQR);
                     mHandler.post(this::startTimer);
@@ -89,6 +101,19 @@ public class ConnectActivity extends AppCompatActivity {
                 mHandler.post(this::showError);
             }
         }).start();
+    }
+    
+    /**
+     * Generate a host token so the host device doesn't need to authenticate.
+     * This is different from the remote device token - it's just stored locally.
+     */
+    private String generateHostToken() {
+        java.util.Random random = new java.util.Random();
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 32; i++) {
+            sb.append(String.format("%x", random.nextInt(16)));
+        }
+        return sb.toString();
     }
 
     /**
@@ -149,6 +174,7 @@ public class ConnectActivity extends AppCompatActivity {
     /**
      * Start a countdown timer that updates the display every second.
      * When 60 seconds elapse, the session expires and the activity dismisses.
+     * Also start polling for successful authentication.
      */
     private void startTimer() {
         countDownTimer = new CountDownTimer(60000, 1000) {
@@ -162,9 +188,70 @@ public class ConnectActivity extends AppCompatActivity {
             @Override
             public void onFinish() {
                 timerTextView.setText("PIN expired");
+                stopPolling();
                 dismiss();
             }
         }.start();
+        
+        // Start polling for successful authentication
+        startPollingForToken();
+    }
+    
+    /**
+     * Poll the server to check if a remote device has authenticated.
+     * This provides feedback to the user about authentication status.
+     */
+    private void startPollingForToken() {
+        pollTimer = new CountDownTimer(60000, 5000) {
+            @Override
+            public void onTick(long millisUntilFinished) {
+                // Poll in background - just for monitoring, not critical
+                new Thread(() -> {
+                    try {
+                        URL url = new URL("http://127.0.0.1:8080/auth/status");
+                        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                        conn.setConnectTimeout(3000);
+                        conn.setReadTimeout(3000);
+                        
+                        int responseCode = conn.getResponseCode();
+                        if (responseCode == 200) {
+                            InputStream is = conn.getInputStream();
+                            String response = readStream(is);
+                            JSONObject json = new JSONObject(response);
+                            boolean hasSession = json.optBoolean("hasActiveSession", false);
+                            
+                            if (!hasSession && !tokenStored) {
+                                // Session was cleared, meaning a remote device authenticated
+                                tokenStored = true;
+                                Log.i(TAG, "Remote device authenticated successfully!");
+                                mHandler.post(() -> {
+                                    timerTextView.setText("Remote authenticated!");
+                                    timerTextView.setTextColor(getColor(android.R.color.holo_green_dark));
+                                });
+                            }
+                        }
+                        conn.disconnect();
+                    } catch (Exception e) {
+                        Log.v(TAG, "Polling status - no active session");
+                    }
+                }).start();
+            }
+
+            @Override
+            public void onFinish() {
+                // Polling finished
+            }
+        }.start();
+    }
+    
+    /**
+     * Stop polling for token updates.
+     */
+    private void stopPolling() {
+        if (pollTimer != null) {
+            pollTimer.cancel();
+            pollTimer = null;
+        }
     }
 
     /**
@@ -182,6 +269,7 @@ public class ConnectActivity extends AppCompatActivity {
         if (countDownTimer != null) {
             countDownTimer.cancel();
         }
+        stopPolling();
         finish();
     }
 
@@ -204,5 +292,6 @@ public class ConnectActivity extends AppCompatActivity {
         if (countDownTimer != null) {
             countDownTimer.cancel();
         }
+        stopPolling();
     }
 }

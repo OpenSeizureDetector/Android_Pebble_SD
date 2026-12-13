@@ -199,7 +199,7 @@ public class SdWebServer extends NanoHTTPD {
         if (authRequired && (token == null || token.isEmpty() || !isValidToken(token))) {
             if (!uri.startsWith("/auth/") && !uri.startsWith("/js/") && !uri.startsWith("/css/") && 
                 !uri.startsWith("/img/") && !uri.startsWith("/favicon")) {
-                Log.i(TAG, "Unauthorized request to " + uri + " - token is null or invalid and not from localhost");
+                Log.i(TAG, "Unauthorized request to " + uri + " - token is null or invalid and not from localhost - token=" + token+" - isValidToken=" + isValidToken(token));
                 Response unauthorized = new Response(
                         Response.Status.UNAUTHORIZED,
                         NanoHTTPD.MIME_PLAINTEXT,
@@ -209,7 +209,7 @@ public class SdWebServer extends NanoHTTPD {
                 return unauthorized;
             }
         } else {
-            Log.v(TAG, "Authorized request - token is valid or from localhost");
+            Log.v(TAG, "Authorized request - token is valid or from localhost - token=" + token + " - isValidToken=" + isValidToken(token));
         }
 
         if (uri.equals("/")) uri = "/index.html";
