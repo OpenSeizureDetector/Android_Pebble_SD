@@ -1,3 +1,9 @@
+// Setup automatic token injection for all AJAX requests
+// This must be called before any $.ajax() calls are made
+if (typeof OsdAuth !== 'undefined') {
+    OsdAuth.setupAjaxInterceptor();
+}
+
 // Request settings from the server.
 function get_settings() {
    $.ajax({url:"/settings",success:populate_settings});
