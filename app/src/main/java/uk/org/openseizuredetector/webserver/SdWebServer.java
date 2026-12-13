@@ -66,15 +66,16 @@ public class SdWebServer extends NanoHTTPD {
      * @return the stored token, or null if none is set
      */
     private String getStoredToken() {
-        if (mSdServer == null || mSdServer.mSdData == null) return null;
-        // Access the SdData's shared preferences through the SdServer
-        // Use the preference key that matches the existing auth token storage
-        if (mSdServer.mSdData != null) {
+        try {
             android.content.SharedPreferences SP = android.preference.PreferenceManager
                     .getDefaultSharedPreferences(mContext);
-            return SP.getString("webApiAuthToken", null);
+            String token = SP.getString("webApiAuthToken", null);
+            Log.v(TAG, "getStoredToken() - token exists: " + (token != null));
+            return token;
+        } catch (Exception e) {
+            Log.e(TAG, "getStoredToken() - error: " + e.toString());
+            return null;
         }
-        return null;
     }
 
     /**
@@ -185,14 +186,20 @@ public class SdWebServer extends NanoHTTPD {
         }
 
         // Check if authentication is required for this endpoint
-        boolean authRequired = !isLocalhostRequest && getStoredToken() != null && !getStoredToken().isEmpty();
+        String storedToken = getStoredToken();
+        boolean authRequired = !isLocalhostRequest && storedToken != null && !storedToken.isEmpty();
+        Log.d(TAG, "serve() - uri=" + uri + ", isLocalhostRequest=" + isLocalhostRequest + 
+                ", storedToken exists=" + (storedToken != null) + ", authRequired=" + authRequired + 
+                ", providedToken=" + token);
         
         // For root and index.html, check auth before rewriting URI
         if ((uri.equals("/") || uri.equals("/index.html")) && authRequired) {
+            Log.d(TAG, "serve() - checking auth for / or /index.html");
             if (token == null || token.isEmpty() || !isValidToken(token)) {
                 Log.i(TAG, "Unauthenticated request to / or /index.html - returning auth form");
                 return serveAuthForm();
             }
+            Log.d(TAG, "serve() - request to / or /index.html is authenticated");
         }
         
         // For other protected endpoints, reject if not authenticated
