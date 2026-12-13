@@ -113,7 +113,9 @@ public class SdWebServer extends NanoHTTPD {
         if (session.getMethod() == Method.POST) {
             // We try to parse the 'files' part of POST requests to get the data
             try {
-                session.parseBody(files);
+                if (!"/auth/connect".equals(session.getUri())) {
+                    session.parseBody(files);
+                }
             } catch (IOException ioe) {
                 Log.e(TAG, "IOError parsing body of request");
                 return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "SERVER INTERNAL ERROR: IOException: " + ioe.getMessage());
@@ -175,13 +177,27 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        // Extract the supplied authorization token from the request header
+        // Extract the supplied authorization token from the request header or cookie
         String authHeader = header.get("authorization"); // NanoHTTPD lowercases header keys
         String token = null;
         if (authHeader != null) {
             // Match "Bearer <token>" case-insensitively on "Bearer"
             if (authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
                 token = authHeader.substring(7).trim();
+            }
+        }
+
+        if (token == null) {
+            String cookies = header.get("cookie");
+            if (cookies != null) {
+                String[] cookieParts = cookies.split(";");
+                for (String part : cookieParts) {
+                    String[] kv = part.split("=");
+                    if (kv.length == 2 && kv[0].trim().equalsIgnoreCase("session_token")) {
+                        token = kv[1].trim();
+                        break;
+                    }
+                }
             }
         }
 
@@ -534,53 +550,68 @@ public class SdWebServer extends NanoHTTPD {
     private Response handleAuthConnectPost(IHTTPSession session) {
         // Parse JSON body to get PIN
         String pin = null;
+        String body = null;
+        
+        Log.v(TAG, "handleAuthConnectPost() - Incoming headers: " + session.getHeaders().toString());
+        
         try {
-            String body = null;
-            
-            // Try to read raw JSON body from input stream
+            // Use parseBody for all requests - it handles both form data and raw JSON
+            // NanoHTTPD stores raw POST data (non-form-data) in files["postData"]
+            Log.v(TAG, "handleAuthConnectPost() - Calling parseBody");
+            Map<String, String> files = new HashMap<>();
             try {
-                String contentLengthStr = session.getHeaders().get("content-length");
-                int contentLength = contentLengthStr != null ? Integer.parseInt(contentLengthStr) : 0;
+                session.parseBody(files);
+                Log.v(TAG, "handleAuthConnectPost() - parseBody completed, files keys: " + files.keySet().toString());
                 
-                if (contentLength > 0) {
-                    byte[] buffer = new byte[contentLength];
-                    InputStream is = session.getInputStream();
-                    if (is != null) {
-                        is.read(buffer);
-                        body = new String(buffer).trim();
-                        Log.v(TAG, "handleAuthConnectPost() - Read raw JSON body: " + body);
-                    }
+                // Check all keys in files map
+                for (String key : files.keySet()) {
+                    String value = files.get(key);
+                    Log.v(TAG, "handleAuthConnectPost() - File key: " + key + " = " + (value != null ? value.substring(0, Math.min(value.length(), 50)) : "null"));
+                }
+                
+                // Get body from postData (works for both form data and raw JSON)
+                body = files.get("postData");
+                if (body != null) {
+                    Log.v(TAG, "handleAuthConnectPost() - Got body from postData: " + body);
+                } else {
+                    Log.w(TAG, "handleAuthConnectPost() - No postData in files map");
                 }
             } catch (Exception e) {
-                Log.v(TAG, "handleAuthConnectPost() - Could not read raw body: " + e.toString());
-            }
-            
-            // Fallback: try parsing as form data
-            if (body == null || body.isEmpty()) {
-                Map<String, String> files = new HashMap<>();
-                try {
-                    session.parseBody(files);
-                    body = files.get("postData");
-                    if (body != null) {
-                        Log.v(TAG, "handleAuthConnectPost() - Got body from form data: " + body);
-                    }
-                } catch (Exception e) {
-                    Log.v(TAG, "handleAuthConnectPost() - Form parsing failed: " + e.toString());
-                }
+                Log.w(TAG, "handleAuthConnectPost() - parseBody failed: " + e.toString());
+                e.printStackTrace();
             }
 
+            // Parse the body as JSON
             if (body != null && !body.isEmpty()) {
-                JSONObject json = new JSONObject(body);
-                pin = json.optString("pin", null);
-                Log.v(TAG, "handleAuthConnectPost() - Extracted PIN from JSON");
+                Log.v(TAG, "handleAuthConnectPost() - Parsing body as JSON: " + body);
+                try {
+                    JSONObject json = new JSONObject(body);
+                    Log.v(TAG, "handleAuthConnectPost() - JSON parsed successfully, keys: " + json.names().toString());
+                    
+                    pin = json.optString("pin", null);
+                    Log.v(TAG, "handleAuthConnectPost() - Extracted PIN: " + (pin != null ? "found" : "null"));
+                    
+                    if (pin != null) {
+                        Log.v(TAG, "handleAuthConnectPost() - PIN value: " + pin);
+                    }
+                } catch (Exception e) {
+                    Log.e(TAG, "handleAuthConnectPost() - JSON parsing failed: " + e.toString());
+                    throw e;
+                }
+            } else {
+                Log.w(TAG, "handleAuthConnectPost() - Body is null or empty after parsing");
             }
         } catch (Exception e) {
             Log.e(TAG, "handleAuthConnectPost() - Error parsing body: " + e.toString());
+            e.printStackTrace();
             return new Response(Response.Status.BAD_REQUEST, "application/json",
                     "{\"status\": \"error\", \"message\": \"Invalid JSON in request body\"}");
         }
 
+        Log.v(TAG, "handleAuthConnectPost() - Final PIN check: pin=" + pin + ", isEmpty=" + (pin != null ? pin.isEmpty() : "N/A"));
+        
         if (pin == null || pin.isEmpty()) {
+            Log.w(TAG, "handleAuthConnectPost() - PIN is null or empty, returning error");
             try {
                 JSONObject error = new JSONObject();
                 error.put("status", "error");
@@ -590,6 +621,8 @@ public class SdWebServer extends NanoHTTPD {
                 return new Response(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "PIN is required");
             }
         }
+        
+        Log.v(TAG, "handleAuthConnectPost() - PIN validation passed, proceeding");
 
         // Get client IP for rate limiting
         String clientIp = session.getHeaders().get("remote-addr");
@@ -624,6 +657,7 @@ public class SdWebServer extends NanoHTTPD {
 
             Response res = new Response(Response.Status.OK, "application/json", response.toString());
             res.addHeader("Cache-Control", "no-cache");
+            res.addHeader("Set-Cookie", "session_token=" + token + "; Path=/; HttpOnly; SameSite=Lax");
             return res;
         } catch (Exception e) {
             Log.e(TAG, "handleAuthConnectPost() - Error generating token: " + e.toString());
