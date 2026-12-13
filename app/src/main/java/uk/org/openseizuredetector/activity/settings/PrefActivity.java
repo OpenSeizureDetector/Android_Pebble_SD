@@ -81,7 +81,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
+import uk.org.openseizuredetector.activity.main.PinEntryDialog;
 import uk.org.openseizuredetector.activity.startup.StartupActivity;
+import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import androidx.activity.result.ActivityResultLauncher;
@@ -1678,6 +1680,51 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.network_datasource_prefs, rootKey);
+            
+            // Add click listener to ServerIP preference to handle authentication
+            EditTextPreference serverIpPref = findPreference("ServerIP");
+            if (serverIpPref != null) {
+                serverIpPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    String newIp = newValue.toString();
+                    Log.i("NetworkDatasourcePrefs", "ServerIP changed to: " + newIp);
+                    
+                    // Check if authentication is needed for the new server
+                    if (NetworkAuthenticationHelper.needsAuthentication(requireContext())) {
+                        Log.i("NetworkDatasourcePrefs", "Authentication required for new server");
+                        showPinEntryDialog(newIp);
+                    } else {
+                        Log.i("NetworkDatasourcePrefs", "Authentication not required (token exists)");
+                    }
+                    
+                    return true;
+                });
+            }
+        }
+        
+        /**
+         * Show PIN entry dialog for Network Data Source authentication.
+         */
+        private void showPinEntryDialog(String serverIp) {
+            PinEntryDialog dialog = PinEntryDialog.newInstance(serverIp, new PinEntryDialog.PinEntryListener() {
+                @Override
+                public void onPinEntrySuccess(String token) {
+                    Log.i("NetworkDatasourcePrefs", "PIN entry successful - token obtained");
+                    Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
+                }
+                
+                @Override
+                public void onPinEntryCancelled() {
+                    Log.i("NetworkDatasourcePrefs", "PIN entry cancelled by user");
+                    Toast.makeText(requireContext(), "Authentication cancelled", Toast.LENGTH_SHORT).show();
+                    
+                    // Clear the ServerIP since authentication was cancelled
+                    EditTextPreference serverIpPref = findPreference("ServerIP");
+                    if (serverIpPref != null) {
+                        serverIpPref.setText("");
+                    }
+                }
+            });
+            dialog.show(getChildFragmentManager(), "PinEntryDialog");
         }
     }
 

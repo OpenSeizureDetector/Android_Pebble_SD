@@ -23,7 +23,9 @@ import androidx.preference.PreferenceManager;
 
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
+import uk.org.openseizuredetector.activity.main.PinEntryDialog;
 import uk.org.openseizuredetector.discovery.OsdDiscoveryDialog;
+import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -502,8 +504,37 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         mPrefs.edit().putString("ConnectTimeoutPeriod", "5000").apply();
         mPrefs.edit().putString("ReadTimeoutPeriod", "5000").apply();
 
-        enableNextButton();
-        retryButton.setVisibility(View.GONE);
+        // Check if authentication is needed for Network Data Source
+        if (NetworkAuthenticationHelper.needsAuthentication(requireContext())) {
+            Log.i(TAG, "Network authentication required - showing PIN entry dialog");
+            showPinEntryDialog(ip);
+        } else {
+            Log.i(TAG, "Network authentication not required (token already exists)");
+            enableNextButton();
+            retryButton.setVisibility(View.GONE);
+        }
+    }
+    
+    /**
+     * Show PIN entry dialog for Network Data Source authentication.
+     */
+    private void showPinEntryDialog(String serverIp) {
+        PinEntryDialog dialog = PinEntryDialog.newInstance(serverIp, new PinEntryDialog.PinEntryListener() {
+            @Override
+            public void onPinEntrySuccess(String token) {
+                Log.i(TAG, "PIN entry successful - token obtained");
+                Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
+                enableNextButton();
+            }
+            
+            @Override
+            public void onPinEntryCancelled() {
+                Log.i(TAG, "PIN entry cancelled by user");
+                Toast.makeText(requireContext(), "Authentication cancelled", Toast.LENGTH_SHORT).show();
+                // Keep the button disabled so user must authenticate
+            }
+        });
+        dialog.show(getChildFragmentManager(), "PinEntryDialog");
     }
 
     /**

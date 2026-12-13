@@ -275,6 +275,7 @@ public class SdDataSourceNetwork extends SdDataSource {
 
     /**
      * Accept an alarm remotely using a http GET request.
+     * Now includes Bearer token authentication if a token is stored.
      */
     @Override
     public void acceptAlarm() {
@@ -296,6 +297,15 @@ public class SdDataSourceNetwork extends SdDataSource {
     }
 
 
+    /**
+     * Get the stored authentication token from SharedPreferences.
+     * @return the token string, or null if none is set
+     */
+    private String getAuthToken() {
+        SharedPreferences SP = PreferenceManager.getDefaultSharedPreferences(mContext);
+        return SP.getString("webApiAuthToken", null);
+    }
+
     // Given a URL, establishes an HttpUrlConnection and retrieves
     // the web page content as a InputStream, which it returns as
     // a string.
@@ -312,6 +322,12 @@ public class SdDataSourceNetwork extends SdDataSource {
             conn.setConnectTimeout(mConnnectTimeoutPeriod /* milliseconds */);
             conn.setRequestMethod("GET");
             conn.setDoInput(true);
+            // Add Bearer token for authentication if available
+            String token = getAuthToken();
+            if (token != null && !token.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+                Log.v(TAG, "downloadUrl() - Adding Bearer token to request");
+            }
             // Starts the query
             conn.connect();
             int response = conn.getResponseCode();

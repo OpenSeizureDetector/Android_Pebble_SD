@@ -8,8 +8,11 @@ import uk.org.openseizuredetector.utils.PersistentFileLogger;
 import uk.org.openseizuredetector.utils.SettingsUtil;
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.preference.PreferenceManager;
 import uk.org.openseizuredetector.data.logging.Log;
 
 import org.json.JSONArray;
@@ -40,6 +43,7 @@ public class SdWebServer extends NanoHTTPD {
     private Context mContext;
     private Handler mHandler;
     private OsdUtil mUtil;
+    private ConnectSessionManager mConnectSessionManager = new ConnectSessionManager();
 
     public SdWebServer(Context context, SdData sdData, SdServer sdServer) {
         // Set the port to listen on (8080)
@@ -58,14 +62,41 @@ public class SdWebServer extends NanoHTTPD {
 
 
     /**
-     * check whether the provided token string is a valid token for the web server.
+     * Get the stored authentication token from SharedPreferences.
+     * @return the stored token, or null if none is set
+     */
+    private String getStoredToken() {
+        if (mSdServer == null || mSdServer.mSdData == null) return null;
+        // Access the SdData's shared preferences through the SdServer
+        // Use the preference key that matches the existing auth token storage
+        if (mSdServer.mSdData != null) {
+            android.content.SharedPreferences SP = android.preference.PreferenceManager
+                    .getDefaultSharedPreferences(mContext);
+            return SP.getString("webApiAuthToken", null);
+        }
+        return null;
+    }
+
+    /**
+     * Check whether the provided token string is a valid token for the web server.
      * @param token the token string to check
      * @return true if the token is valid, false otherwise
-     * @FIXME: this is a temporary method until we implement proper authentication
      */
     private boolean isValidToken(String token) {
-        Log.w(TAG, "isValidToken() token=" + token + " returning true because authentication is disabled");
-        return true;
+        String storedToken = getStoredToken();
+        // If no token is stored, accept all requests (backwards compatible until auth is enabled)
+        if (storedToken == null || storedToken.isEmpty()) {
+            Log.w(TAG, "isValidToken() no token stored - authentication not enabled, returning true");
+            return true;
+        }
+        // Compare the provided token with the stored token (case-sensitive, exact match)
+        boolean valid = storedToken.equals(token);
+        if (valid) {
+            Log.v(TAG, "isValidToken() token matches stored token");
+        } else {
+            Log.w(TAG, "isValidToken() token mismatch - stored=" + storedToken + " provided=" + token);
+        }
+        return valid;
     }
 
     @Override
@@ -122,6 +153,27 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
+        // Handle /auth/session endpoint (create new pairing session)
+        if (uri.equals("/auth/session")) {
+            if (method == Method.POST) {
+                return handleAuthSessionPost(session);
+            }
+        }
+        
+        // Handle /auth/connect endpoint (submit PIN to authenticate)
+        if (uri.equals("/auth/connect")) {
+            if (method == Method.POST) {
+                return handleAuthConnectPost(session);
+            }
+        }
+        
+        // Handle /auth/status endpoint (check if session is active)
+        if (uri.equals("/auth/status")) {
+            if (method == Method.GET) {
+                return handleAuthStatusGet();
+            }
+        }
+
         // Extract the supplied authorization token from the request header
         String authHeader = header.get("authorization"); // NanoHTTPD lowercases header keys
         String token = null;
@@ -132,16 +184,30 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        // Reject the request as unauthorized if the token is invalid and the request is not from localhost
-        if ((token == null || token.isEmpty() || !isValidToken(token)) && !isLocalhostRequest) {
-            Log.i(TAG, "Unauthorized request - token is null or invalid and not from localhost");
-            Response unauthorized = new Response(
-                    Response.Status.UNAUTHORIZED,
-                    NanoHTTPD.MIME_PLAINTEXT,
-                    "Unauthorized"
-            );
-            unauthorized.addHeader("WWW-Authenticate", "Bearer");
-            return unauthorized;
+        // Check if authentication is required for this endpoint
+        boolean authRequired = !isLocalhostRequest && getStoredToken() != null && !getStoredToken().isEmpty();
+        
+        // For root and index.html, check auth before rewriting URI
+        if ((uri.equals("/") || uri.equals("/index.html")) && authRequired) {
+            if (token == null || token.isEmpty() || !isValidToken(token)) {
+                Log.i(TAG, "Unauthenticated request to / or /index.html - returning auth form");
+                return serveAuthForm();
+            }
+        }
+        
+        // For other protected endpoints, reject if not authenticated
+        if (authRequired && (token == null || token.isEmpty() || !isValidToken(token))) {
+            if (!uri.startsWith("/auth/") && !uri.startsWith("/js/") && !uri.startsWith("/css/") && 
+                !uri.startsWith("/img/") && !uri.startsWith("/favicon")) {
+                Log.i(TAG, "Unauthorized request to " + uri + " - token is null or invalid and not from localhost");
+                Response unauthorized = new Response(
+                        Response.Status.UNAUTHORIZED,
+                        NanoHTTPD.MIME_PLAINTEXT,
+                        "Unauthorized"
+                );
+                unauthorized.addHeader("WWW-Authenticate", "Bearer");
+                return unauthorized;
+            }
         } else {
             Log.v(TAG, "Authorized request - token is valid or from localhost");
         }
@@ -422,5 +488,258 @@ public class SdWebServer extends NanoHTTPD {
         return (res);
     }
 
+    /**
+     * Handle POST /auth/session - Creates a new pairing session with a PIN.
+     * Only available from localhost (host device app only).
+     */
+    private Response handleAuthSessionPost(IHTTPSession session) {
+        // Check it's from localhost (only host device app can create sessions)
+        String remoteAddr = session.getHeaders().get("remote-addr");
+        if (remoteAddr == null || !remoteAddr.equals("127.0.0.1")) {
+            Log.w(TAG, "handleAuthSessionPost() - unauthorized attempt from " + remoteAddr);
+            return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT,
+                    "Session creation only allowed from localhost");
+        }
+
+        // Create new session
+        mConnectSessionManager.startNewSession();
+
+        try {
+            JSONObject response = new JSONObject();
+            response.put("status", "ok");
+            response.put("pin", mConnectSessionManager.getActivePin());
+            response.put("expiresIn", 60);  // 60 seconds
+
+            Response res = new Response(Response.Status.OK, "application/json", response.toString());
+            res.addHeader("Cache-Control", "no-cache");
+            return res;
+        } catch (Exception e) {
+            Log.e(TAG, "handleAuthSessionPost() - Error creating session: " + e.toString());
+            return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
+                    "Error creating session: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Handle POST /auth/connect - Remote device submits PIN to get authentication token.
+     * Not protected - but requires valid PIN from active session.
+     */
+    private Response handleAuthConnectPost(IHTTPSession session) {
+        // Parse JSON body to get PIN
+        String pin = null;
+        try {
+            Map<String, String> files = new HashMap<>();
+            session.parseBody(files);
+            String body = files.get("postData");
+
+            if (body != null && !body.isEmpty()) {
+                JSONObject json = new JSONObject(body);
+                pin = json.optString("pin", null);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "handleAuthConnectPost() - Error parsing body: " + e.toString());
+            return new Response(Response.Status.BAD_REQUEST, "application/json",
+                    "{\"status\": \"error\", \"message\": \"Invalid JSON in request body\"}");
+        }
+
+        if (pin == null || pin.isEmpty()) {
+            try {
+                JSONObject error = new JSONObject();
+                error.put("status", "error");
+                error.put("message", "PIN is required");
+                return new Response(Response.Status.BAD_REQUEST, "application/json", error.toString());
+            } catch (Exception e) {
+                return new Response(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "PIN is required");
+            }
+        }
+
+        // Get client IP for rate limiting
+        String clientIp = session.getHeaders().get("remote-addr");
+        if (clientIp == null) clientIp = "unknown";
+
+        // Validate PIN
+        if (!mConnectSessionManager.validatePin(pin, clientIp)) {
+            try {
+                JSONObject error = new JSONObject();
+                error.put("status", "error");
+                error.put("message", "Invalid or expired PIN");
+                long expiresIn = mConnectSessionManager.getExpiresInMillis() / 1000;
+                if (expiresIn > 0) {
+                    error.put("expiresIn", expiresIn);
+                }
+                return new Response(Response.Status.UNAUTHORIZED, "application/json", error.toString());
+            } catch (Exception e) {
+                return new Response(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT,
+                        "Invalid or expired PIN");
+            }
+        }
+
+        // PIN is valid - generate and store a bearer token
+        String token = generateBearerToken();
+        storeToken(token);
+
+        try {
+            JSONObject response = new JSONObject();
+            response.put("status", "ok");
+            response.put("token", token);
+            response.put("expiresIn", 86400);  // 24 hours
+
+            Response res = new Response(Response.Status.OK, "application/json", response.toString());
+            res.addHeader("Cache-Control", "no-cache");
+            return res;
+        } catch (Exception e) {
+            Log.e(TAG, "handleAuthConnectPost() - Error generating token: " + e.toString());
+            return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
+                    "Error generating token: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Handle GET /auth/status - Check if a pairing session is currently active.
+     * Not protected - allows remote device to see if session is active without credentials.
+     */
+    private Response handleAuthStatusGet() {
+        try {
+            JSONObject response = new JSONObject();
+            boolean hasSession = mConnectSessionManager.hasActiveSession();
+            response.put("hasActiveSession", hasSession);
+
+            if (hasSession) {
+                long expiresIn = mConnectSessionManager.getExpiresInMillis() / 1000;
+                response.put("expiresIn", expiresIn);
+            }
+
+            return new Response(Response.Status.OK, "application/json", response.toString());
+        } catch (Exception e) {
+            Log.e(TAG, "handleAuthStatusGet() - Error: " + e.toString());
+            return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
+                    "Error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Generate a random bearer token (128 bits = 32 hex characters).
+     */
+    private String generateBearerToken() {
+        java.util.Random random = new java.util.Random();
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 32; i++) {
+            sb.append(String.format("%x", random.nextInt(16)));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Store the authentication token in SharedPreferences so it persists across sessions.
+     */
+    private void storeToken(String token) {
+        if (mSdServer == null || mSdServer.mSdData == null) {
+            Log.w(TAG, "storeToken() - mSdServer or mSdData is null, cannot store token");
+            return;
+        }
+        try {
+            android.content.SharedPreferences SP = android.preference.PreferenceManager
+                    .getDefaultSharedPreferences(mContext);
+            android.content.SharedPreferences.Editor editor = SP.edit();
+            editor.putString("webApiAuthToken", token);
+            editor.apply();
+            Log.i(TAG, "Token stored in SharedPreferences: " + token);
+        } catch (Exception e) {
+            Log.e(TAG, "Error storing token: " + e.toString());
+        }
+    }
+
+    /**
+     * Serve an HTML form asking for PIN authentication.
+     * This is shown when a remote device accesses the web page but hasn't authenticated.
+     */
+    private Response serveAuthForm() {
+        String html = "<!DOCTYPE html>\n" +
+                "<html lang=\"en\">\n" +
+                "<head>\n" +
+                "  <meta charset=\"utf-8\">\n" +
+                "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
+                "  <title>Open Seizure Detector - Authentication</title>\n" +
+                "  <style>\n" +
+                "    * { box-sizing: border-box; }\n" +
+                "    body { font-family: sans-serif; text-align: center; padding: 2rem; background: #f0f0f0; margin: 0; }\n" +
+                "    .container { max-width: 400px; margin: 0 auto; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }\n" +
+                "    h1 { color: #333; margin-top: 0; }\n" +
+                "    .form-group { margin: 1.5rem 0; }\n" +
+                "    label { display: block; margin-bottom: 0.5rem; color: #666; font-weight: 500; }\n" +
+                "    input[type=\"text\"] { padding: 0.75rem; font-size: 1.5rem; width: 100%; border: 2px solid #ddd; border-radius: 4px; text-align: center; letter-spacing: 0.2em; font-family: monospace; font-weight: bold; }\n" +
+                "    input[type=\"text\"]:focus { outline: none; border-color: #007bff; }\n" +
+                "    button { padding: 0.75rem 1.5rem; font-size: 1rem; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; width: 100%; font-weight: 600; }\n" +
+                "    button:hover { background: #0056b3; }\n" +
+                "    .error { color: #dc3545; margin-top: 1rem; display: none; }\n" +
+                "    .info { color: #666; font-size: 0.9rem; margin-top: 1.5rem; line-height: 1.6; }\n" +
+                "  </style>\n" +
+                "</head>\n" +
+                "<body>\n" +
+                "  <div class=\"container\">\n" +
+                "    <h1>Open Seizure Detector</h1>\n" +
+                "    <p>Authentication Required</p>\n" +
+                "    <div class=\"form-group\">\n" +
+                "      <label for=\"pin\">Enter PIN from host device:</label>\n" +
+                "      <input type=\"text\" id=\"pin\" placeholder=\"000000\" maxlength=\"6\" pattern=\"[0-9]{6}\" autocomplete=\"off\">\n" +
+                "    </div>\n" +
+                "    <button onclick=\"submitPin()\">Authenticate</button>\n" +
+                "    <div id=\"status\" class=\"error\"></div>\n" +
+                "    <div class=\"info\">\n" +
+                "      <strong>How to get the PIN:</strong><br/>\n" +
+                "      • Ask the host device owner<br/>\n" +
+                "      • They should click \"Connect\" in the app<br/>\n" +
+                "      • A PIN will appear on their screen<br/>\n" +
+                "      • The PIN expires after 60 seconds\n" +
+                "    </div>\n" +
+                "  </div>\n" +
+                "  <script>\n" +
+                "    function submitPin() {\n" +
+                "      var pin = document.getElementById('pin').value;\n" +
+                "      if (pin.length !== 6 || !/^[0-9]{6}$/.test(pin)) {\n" +
+                "        showError('PIN must be 6 digits');\n" +
+                "        return;\n" +
+                "      }\n" +
+                "      var xhr = new XMLHttpRequest();\n" +
+                "      xhr.open('POST', '/auth/connect', true);\n" +
+                "      xhr.setRequestHeader('Content-Type', 'application/json');\n" +
+                "      xhr.onload = function() {\n" +
+                "        if (xhr.status === 200) {\n" +
+                "          var resp = JSON.parse(xhr.responseText);\n" +
+                "          localStorage.setItem('osd_token', resp.token);\n" +
+                "          window.location.href = '/';\n" +
+                "        } else {\n" +
+                "          try {\n" +
+                "            var error = JSON.parse(xhr.responseText);\n" +
+                "            showError(error.message || 'Authentication failed');\n" +
+                "          } catch (e) {\n" +
+                "            showError('Authentication failed');\n" +
+                "          }\n" +
+                "        }\n" +
+                "      };\n" +
+                "      xhr.onerror = function() {\n" +
+                "        showError('Network error');\n" +
+                "      };\n" +
+                "      xhr.send(JSON.stringify({ pin: pin }));\n" +
+                "    }\n" +
+                "    function showError(msg) {\n" +
+                "      var status = document.getElementById('status');\n" +
+                "      status.innerText = msg;\n" +
+                "      status.style.display = 'block';\n" +
+                "    }\n" +
+                "    // Auto-focus PIN input\n" +
+                "    document.getElementById('pin').focus();\n" +
+                "    // Allow Enter key to submit\n" +
+                "    document.getElementById('pin').addEventListener('keypress', function(e) {\n" +
+                "      if (e.key === 'Enter') submitPin();\n" +
+                "    });\n" +
+                "  </script>\n" +
+                "</body>\n" +
+                "</html>";
+
+        Response res = new Response(Response.Status.UNAUTHORIZED, "text/html", html);
+        res.addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        return res;
+    }
 
 }
