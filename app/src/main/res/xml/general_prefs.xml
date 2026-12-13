@@ -68,6 +68,12 @@
         android:summary="@string/developer_mode_summary"
         android:title="@string/developer_mode" />
 
+    <CheckBoxPreference
+        android:key="RequireAuthentication"
+        android:defaultValue="true"
+        android:title="@string/require_authentication"
+        android:summary="@string/require_authentication_summary" />
+
     <EditTextPreference
         android:defaultValue=""
         android:key="AppVersionName"

@@ -1064,4 +1064,6 @@
     <string name="dismiss_button">Dismiss</string>
     <string name="connect_to_remote">Connect (PIN for Remote Access)</string>
     <string name="error_starting_connect_activity">Error starting Connect activity</string>
+    <string name="require_authentication">Require Authentication</string>
+    <string name="require_authentication_summary">Require Authentication for Remote Access (Network Datasource and web interface)</string>
 </resources>

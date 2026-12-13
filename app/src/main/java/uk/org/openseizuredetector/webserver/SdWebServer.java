@@ -187,7 +187,7 @@ public class SdWebServer extends NanoHTTPD {
 
         // Check if authentication is required for this endpoint
         String storedToken = getStoredToken();
-        boolean authRequired = !isLocalhostRequest && storedToken != null && !storedToken.isEmpty();
+        boolean authRequired = isAuthenticationRequired();
         Log.d(TAG, "serve() - uri=" + uri + ", isLocalhostRequest=" + isLocalhostRequest + 
                 ", storedToken exists=" + (storedToken != null) + ", authRequired=" + authRequired + 
                 ", providedToken=" + token);
@@ -634,6 +634,19 @@ public class SdWebServer extends NanoHTTPD {
             sb.append(String.format("%x", random.nextInt(16)));
         }
         return sb.toString();
+    }
+
+    private boolean isAuthenticationRequired() {
+        try {
+            android.content.SharedPreferences SP = android.preference.PreferenceManager
+                .getDefaultSharedPreferences(mContext);
+            boolean authReq = SP.getBoolean("RequireAuthentication", true);
+            Log.i(TAG, "RequireAuthentication: " + authReq);
+            return authReq;
+        } catch (Exception e) {
+            Log.e(TAG, "Error retrieving RequireAuthentication: " + e.toString());
+            return true;  // Default to requiring authentication if error occurs
+        }
     }
 
     /**
