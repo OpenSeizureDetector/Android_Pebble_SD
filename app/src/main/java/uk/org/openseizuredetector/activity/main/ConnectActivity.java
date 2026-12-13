@@ -60,6 +60,7 @@ public class ConnectActivity extends AppCompatActivity {
      * Start a new pairing session by calling /auth/session on localhost:8080.
      */
     private void startNewSession() {
+        Log.d(TAG, "startNewSession: Requesting new session from localhost:8080");
         new Thread(() -> {
             try {
                 URL url = new URL("http://127.0.0.1:8080/auth/session");
@@ -69,6 +70,7 @@ public class ConnectActivity extends AppCompatActivity {
                 conn.setReadTimeout(5000);
 
                 int responseCode = conn.getResponseCode();
+                Log.d(TAG, "startNewSession: Response code: " + responseCode);
                 if (responseCode == 200) {
                     InputStream is = conn.getInputStream();
                     String response = readStream(is);
@@ -76,7 +78,7 @@ public class ConnectActivity extends AppCompatActivity {
                     currentPin = json.getString("pin");
 
                     mHandler.post(this::displayPinAndQR);
-                    startTimer();
+                    mHandler.post(this::startTimer);
                 } else {
                     Log.e(TAG, "Failed to create session: " + responseCode);
                     mHandler.post(this::showError);
