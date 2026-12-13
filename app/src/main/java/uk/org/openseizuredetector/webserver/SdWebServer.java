@@ -535,13 +535,44 @@ public class SdWebServer extends NanoHTTPD {
         // Parse JSON body to get PIN
         String pin = null;
         try {
-            Map<String, String> files = new HashMap<>();
-            session.parseBody(files);
-            String body = files.get("postData");
+            String body = null;
+            
+            // Try to read raw JSON body from input stream
+            try {
+                String contentLengthStr = session.getHeaders().get("content-length");
+                int contentLength = contentLengthStr != null ? Integer.parseInt(contentLengthStr) : 0;
+                
+                if (contentLength > 0) {
+                    byte[] buffer = new byte[contentLength];
+                    InputStream is = session.getInputStream();
+                    if (is != null) {
+                        is.read(buffer);
+                        body = new String(buffer).trim();
+                        Log.v(TAG, "handleAuthConnectPost() - Read raw JSON body: " + body);
+                    }
+                }
+            } catch (Exception e) {
+                Log.v(TAG, "handleAuthConnectPost() - Could not read raw body: " + e.toString());
+            }
+            
+            // Fallback: try parsing as form data
+            if (body == null || body.isEmpty()) {
+                Map<String, String> files = new HashMap<>();
+                try {
+                    session.parseBody(files);
+                    body = files.get("postData");
+                    if (body != null) {
+                        Log.v(TAG, "handleAuthConnectPost() - Got body from form data: " + body);
+                    }
+                } catch (Exception e) {
+                    Log.v(TAG, "handleAuthConnectPost() - Form parsing failed: " + e.toString());
+                }
+            }
 
             if (body != null && !body.isEmpty()) {
                 JSONObject json = new JSONObject(body);
                 pin = json.optString("pin", null);
+                Log.v(TAG, "handleAuthConnectPost() - Extracted PIN from JSON");
             }
         } catch (Exception e) {
             Log.e(TAG, "handleAuthConnectPost() - Error parsing body: " + e.toString());
@@ -727,6 +758,9 @@ public class SdWebServer extends NanoHTTPD {
                 "        if (xhr.status === 200) {\n" +
                 "          var resp = JSON.parse(xhr.responseText);\n" +
                 "          localStorage.setItem('osd_token', resp.token);\n" +
+                "          if (resp.expiresIn) {\n" +
+                "            localStorage.setItem('osd_token_expiry', (Date.now() + (resp.expiresIn * 1000)).toString());\n" +
+                "          }\n" +
                 "          window.location.href = '/';\n" +
                 "        } else {\n" +
                 "          try {\n" +
