@@ -131,27 +131,29 @@ public class PinEntryDialog extends AppCompatDialogFragment {
             mServerIp,
             pin,
             token -> {
-                mAuthenticating = false;
-                mProgressBar.setVisibility(View.GONE);
-                
-                if (token != null) {
-                    Log.i(TAG, "Authentication successful");
-                    showStatus("Authentication successful!", true);
+                requireActivity().runOnUiThread(() -> {
+                    mAuthenticating = false;
+                    mProgressBar.setVisibility(View.GONE);
                     
-                    // Dismiss dialog after a short delay
-                    getView().postDelayed(() -> {
-                        dismissAllowingStateLoss();
-                        if (mListener != null) {
-                            mListener.onPinEntrySuccess(token);
-                        }
-                    }, 1000);
-                } else {
-                    Log.e(TAG, "Authentication failed");
-                    showStatus("Authentication failed. Check PIN and try again.", false);
-                    mAuthButton.setEnabled(true);
-                    mPinInput.setEnabled(true);
-                    mPinInput.setText("");
-                }
+                    if (token != null) {
+                        Log.i(TAG, "Authentication successful");
+                        showStatus("Authentication successful!", true);
+                        
+                        // Dismiss dialog after a short delay
+                        getView().postDelayed(() -> {
+                            dismissAllowingStateLoss();
+                            if (mListener != null) {
+                                mListener.onPinEntrySuccess(token);
+                            }
+                        }, 1000);
+                    } else {
+                        Log.e(TAG, "Authentication failed");
+                        showStatus("Authentication failed. Check PIN and try again.", false);
+                        mAuthButton.setEnabled(true);
+                        mPinInput.setEnabled(true);
+                        mPinInput.setText("");
+                    }
+                });
             }
         );
     }

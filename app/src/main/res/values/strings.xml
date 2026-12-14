@@ -705,13 +705,14 @@
     <string name="onboarding_network_config_title">Configure Network Connection</string>
     <string name="onboarding_network_config_about_title">About Network Mode:</string>
     <string name="onboarding_network_config_description">• Connects to another device running OpenSeizureDetector to generate Alarm and Warning Notifications\n\n• This device will receive alarm notifications from the remote device\n\n• Both devices must be on the same WiFi network\n\n• Useful if you can not hear the main OpenSeizureDevice alarms from another part of the house</string>
-    <string name="onboarding_network_config_find_device">To find the remote device\'s IP address, look on the \'System\' tab of the main OpenSeizureDetector screen for\n\'Access Server at: http://xxx.xxx.xxx.xxx:8080\',\nor check your router\'s client list.</string>
+    <string name="_onboarding_network_config_find_device">To find the remote device\'s IP address, look on the \'System\' tab of the main OpenSeizureDetector screen for\n\'Access Server at: http://xxx.xxx.xxx.xxx:8080\',\nor check your router\'s client list.</string>
     <string name="onboarding_network_config_ip_label">Remote Device IP Address</string>
     <string name="onboarding_network_config_ip_hint">192.168.1.100</string>
     <string name="onboarding_network_config_validation_prompt">Enter the IP address of the OpenSeizureDetector device above</string>
     <string name="onboarding_network_config_retry_btn">Retry Validation</string>
-
-    <!-- Onboarding Other Configuration Fragment -->
+    <string name="onboarding_network_config_authenticate_btn">Authenticate</string>
+    <string name="onboarding_network_config_auth_required">Authentication is required for this server.</string>
+    <string name="onboarding_network_config_find_device">Find my OSD phone on the network</string>
     <string name="onboarding_other_config_title">Data Source Configuration</string>
     <string name="onboarding_other_config_subtitle">Complete your setup in Settings</string>
     <string name="onboarding_other_config_needed_title">Additional Configuration Needed</string>

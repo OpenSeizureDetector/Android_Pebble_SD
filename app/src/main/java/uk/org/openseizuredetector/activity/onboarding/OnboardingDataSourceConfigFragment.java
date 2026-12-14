@@ -41,6 +41,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
  * - Network: Show IP address input field
  * - Phone: Show demo mode information
  * - Other: Show settings instructions
+ *
  */
 public class OnboardingDataSourceConfigFragment extends Fragment {
     private static final String TAG = "OnboardingDataSourceConfig";
@@ -59,6 +60,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
 
     // Track current data source to avoid unnecessary updates
     private String mCurrentDataSource = null;
+    private String mLastValidatedIp = null;
 
     private ActivityResultLauncher<Intent> mPineTimeUpdaterLauncher;
 
@@ -178,7 +180,6 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         TextView tvUpdaterStatus = configView.findViewById(R.id.tv_updater_status);
         TextView tvSelectedDevice = configView.findViewById(R.id.tv_selected_device);
 
-
         // Install Updater button - open Google Play Store
         btnInstallUpdater.setOnClickListener(v -> {
             Log.i(TAG, "Install PineTime Updater button clicked");
@@ -296,6 +297,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         EditText ipInput = configView.findViewById(R.id.ip_address_input);
         TextView validationText = configView.findViewById(R.id.ip_validation_text);
         MaterialButton retryButton = configView.findViewById(R.id.btn_retry_validation);
+        MaterialButton btnAuthenticate = configView.findViewById(R.id.btn_authenticate);
 
         // "Find my OSD phone" - searches the local network and fills in the address.
         addFindDeviceButton(ipInputLayout, ipInput);
@@ -329,23 +331,26 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                     validationText.setText(getString(R.string.enter_ip_address_prompt));
                     validationText.setTextColor(requireContext().getColor(android.R.color.darker_gray));
                     disableNextButton();
+                    if (btnAuthenticate != null) {
+                        btnAuthenticate.setVisibility(View.GONE);
+                    }
                 }  else {
                     validateServer(ip, validationText, retryButton);
                 }
                 /**
                  * // We no longer check for a valid IP address so that we can support hostnames as well as ip addresses.
-                 else if (isValidIpAddress(ip)) {
-                    ipInputLayout.setError(null);
-                    validationText.setText(getString(R.string.validating_server));
-                    validationText.setTextColor(requireContext().getColor(android.R.color.darker_gray));
-                    validateServer(ip, validationText, retryButton);
-                } else {
-                    ipInputLayout.setError(getString(R.string.invalid_ip_address_format));
-                    validationText.setText(getString(R.string.enter_valid_ip_address));
-                    validationText.setTextColor(requireContext().getColor(android.R.color.holo_orange_light));
-                    disableNextButton();
-                }
-                 */
+                 * else if (isValidIpAddress(ip)) {
+                 *     ipInputLayout.setError(null);
+                 *     validationText.setText(getString(R.string.validating_server));
+                 *     validationText.setTextColor(requireContext().getColor(android.R.color.darker_gray));
+                 *     validateServer(ip, validationText, retryButton);
+                 * } else {
+                 *     ipInputLayout.setError(getString(R.string.invalid_ip_address_format));
+                 *     validationText.setText(getString(R.string.enter_valid_ip_address));
+                 *     validationText.setTextColor(requireContext().getColor(android.R.color.holo_orange_light));
+                 *     disableNextButton();
+                 * }
+                 *  */
             }
 
             @Override
@@ -362,9 +367,17 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 retryButton.setVisibility(View.GONE);
                 validateServer(ip, validationText, retryButton);
             }
-             */
+            */
             validateServer(ip, validationText, retryButton);
         });
+
+        if (btnAuthenticate != null) {
+            btnAuthenticate.setOnClickListener(v -> {
+                if (mLastValidatedIp != null) {
+                    showPinEntryDialog(mLastValidatedIp, btnAuthenticate);
+                }
+            });
+        }
     }
 
     /**
@@ -478,6 +491,9 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 requireActivity().runOnUiThread(() -> {
                     if (responseCode == 200) {
                         onServerValidationSuccess(ip, validationText, retryButton);
+                    } else if (responseCode == 401) {
+                        Log.i(TAG, "validateServer(): Server returned 401 Unauthorized. Showing authenticate button.");
+                        showAuthRequired(ip, validationText, retryButton);
                     } else {
                         showValidationError(validationText, retryButton);
                     }
@@ -487,6 +503,25 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 requireActivity().runOnUiThread(() -> showValidationError(validationText, retryButton));
             }
         }).start();
+    }
+
+    /**
+     * Show the authentication button when the server returns 401 unauthorized.
+     */
+    private void showAuthRequired(String ip, TextView validationText, MaterialButton retryButton) {
+        validationText.setText(getString(R.string.onboarding_network_config_auth_required));
+        validationText.setTextColor(requireContext().getColor(android.R.color.holo_orange_light));
+        
+        mLastValidatedIp = ip;
+        
+        retryButton.setVisibility(View.GONE);
+        
+        MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
+        if (btnAuthenticate != null) {
+            btnAuthenticate.setVisibility(View.VISIBLE);
+        }
+        
+        disableNextButton();
     }
 
     /**
@@ -504,12 +539,17 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         mPrefs.edit().putString("ConnectTimeoutPeriod", "5000").apply();
         mPrefs.edit().putString("ReadTimeoutPeriod", "5000").apply();
 
-        // Check if authentication is needed for Network Data Source
+        mLastValidatedIp = ip;
+
+        MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
         if (NetworkAuthenticationHelper.needsAuthentication(requireContext())) {
-            Log.i(TAG, "Network authentication required - showing PIN entry dialog");
-            showPinEntryDialog(ip);
+            Log.i(TAG, "Network authentication required - showing authenticate button");
+            btnAuthenticate.setVisibility(View.VISIBLE);
+            retryButton.setVisibility(View.GONE);
+            disableNextButton();
         } else {
             Log.i(TAG, "Network authentication not required (token already exists)");
+            btnAuthenticate.setVisibility(View.GONE);
             enableNextButton();
             retryButton.setVisibility(View.GONE);
         }
@@ -518,12 +558,13 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
     /**
      * Show PIN entry dialog for Network Data Source authentication.
      */
-    private void showPinEntryDialog(String serverIp) {
+    private void showPinEntryDialog(String serverIp, MaterialButton btnAuthenticate) {
         PinEntryDialog dialog = PinEntryDialog.newInstance(serverIp, new PinEntryDialog.PinEntryListener() {
             @Override
             public void onPinEntrySuccess(String token) {
                 Log.i(TAG, "PIN entry successful - token obtained");
                 Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
+                btnAuthenticate.setVisibility(View.GONE);
                 enableNextButton();
             }
             
@@ -532,6 +573,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 Log.i(TAG, "PIN entry cancelled by user");
                 Toast.makeText(requireContext(), "Authentication cancelled", Toast.LENGTH_SHORT).show();
                 // Keep the button disabled so user must authenticate
+                btnAuthenticate.setVisibility(View.VISIBLE);
             }
         });
         dialog.show(getChildFragmentManager(), "PinEntryDialog");
@@ -545,6 +587,11 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         validationText.setTextColor(requireContext().getColor(android.R.color.holo_orange_light));
         retryButton.setVisibility(View.VISIBLE);
         disableNextButton();
+
+        MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
+        if (btnAuthenticate != null) {
+            btnAuthenticate.setVisibility(View.GONE);
+        }
     }
 
     /**
