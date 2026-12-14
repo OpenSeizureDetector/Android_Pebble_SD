@@ -1067,4 +1067,15 @@
     <string name="error_starting_connect_activity">Error starting Connect activity</string>
     <string name="require_authentication">Require Authentication</string>
     <string name="require_authentication_summary">Require Authentication for Remote Access (Network Datasource and web interface)</string>
+    <!-- Message of the day -->
+    <string name="motd_info_desc">Information available. Tap to read.</string>
+    <string name="motd_security_desc">Security notice available. Tap to read.</string>
+    <string name="motd_dialog_title">Messages</string>
+    <string name="motd_title_info">Information</string>
+    <string name="motd_title_security">Security notice</string>
+    <string name="motd_more">More…</string>
+    <string name="motd_close">Close</string>
+    <string name="motd_dismiss">Dismiss security notice</string>
+    <string name="motd_pref_title">Show messages from the OpenSeizureDetector team</string>
+    <string name="motd_pref_summary">About once a day, check osdapi.org.uk for information and security notices. The server can see your IP address and language, but nothing else is sent.</string>
 </resources>
