@@ -15,7 +15,7 @@
       "title": "Exemple d'avis de sécurité",
       "text": "Ceci est un exemple. Les avis de sécurité restent visibles jusqu'à ce que vous les ignoriez, ou que l'application soit mise à jour au-delà des versions concernées.",
       "minVersionCode": 200,
-      "maxVersionCode": 216
+      "maxVersionCode": 232
     }
   ]
 }

@@ -15,7 +15,7 @@
       "title": "Example security notice",
       "text": "This is an example. Security notices stay visible until you dismiss them, or until the app is updated past the affected versions.",
       "minVersionCode": 200,
-      "maxVersionCode": 216
+      "maxVersionCode": 232
     }
   ]
 }
