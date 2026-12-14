@@ -9,6 +9,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -19,6 +20,10 @@ import java.util.Date;
 import java.util.Locale;
 
 import uk.org.openseizuredetector.data.AlarmState;
+import uk.org.openseizuredetector.motd.MotdDialog;
+import uk.org.openseizuredetector.motd.MotdScheduler;
+import uk.org.openseizuredetector.motd.MotdState;
+import uk.org.openseizuredetector.motd.MotdStore;
 import uk.org.openseizuredetector.utils.PreferenceUtils;
 
 public class FragmentCommon extends FragmentOsdBaseClass {
@@ -31,6 +36,13 @@ public class FragmentCommon extends FragmentOsdBaseClass {
     private int mLastAlarmCardColor = Color.TRANSPARENT;
     private int mLastAlarmTextColor = Color.TRANSPARENT;
     private final java.util.Map<String, Integer> mAlgorithmStateCache = new java.util.LinkedHashMap<>();
+
+    // "Message of the day" indicator in the system status card
+    private ImageView mMotdIcon;
+    private MotdStore mMotdStore;
+    // Held in a field because SharedPreferences only keeps a weak reference to listeners.
+    private final SharedPreferences.OnSharedPreferenceChangeListener mMotdListener =
+            (prefs, key) -> updateMotdIcon();
 
     public FragmentCommon() {
         // Required empty public constructor
@@ -102,6 +114,14 @@ public class FragmentCommon extends FragmentOsdBaseClass {
                 }
             }
         });
+
+        // Message of the day icon (hidden unless there is something unread)
+        mMotdIcon = (ImageView) mRootView.findViewById(R.id.motd_icon);
+        if (mMotdIcon != null) {
+            mMotdIcon.setOnClickListener(v -> {
+                if (getActivity() != null) MotdDialog.show(getActivity());
+            });
+        }
     }
 
     @Override
@@ -411,6 +431,41 @@ public class FragmentCommon extends FragmentOsdBaseClass {
     public void onResume() {
         super.onResume();
         updateLayoutMode();
+
+        // Message of the day: (re)schedule the background fetch according to the user's setting,
+        // then show the icon from the cached state.  The icon follows the cache, not the current
+        // network state, so it does not flicker and security notices remain readable offline.
+        if (mContext != null) {
+            MotdScheduler.refresh(mContext);
+            mMotdStore = new MotdStore(mContext);
+            mMotdStore.registerListener(mMotdListener);
+        }
+        updateMotdIcon();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (mMotdStore != null) {
+            mMotdStore.unregisterListener(mMotdListener);
+        }
+    }
+
+    /** Security notice -> alarm icon (takes precedence); information -> info icon; else nothing. */
+    private void updateMotdIcon() {
+        if (mMotdIcon == null || mMotdStore == null) return;
+        MotdState state = mMotdStore.computeState();
+        if (state.hasSecurity()) {
+            mMotdIcon.setImageResource(R.drawable.ic_motd_alarm);
+            mMotdIcon.setContentDescription(getString(R.string.motd_security_desc));
+            mMotdIcon.setVisibility(View.VISIBLE);
+        } else if (state.hasInfo()) {
+            mMotdIcon.setImageResource(R.drawable.ic_motd_info);
+            mMotdIcon.setContentDescription(getString(R.string.motd_info_desc));
+            mMotdIcon.setVisibility(View.VISIBLE);
+        } else {
+            mMotdIcon.setVisibility(View.GONE);
+        }
     }
 
     private void updateLayoutMode() {

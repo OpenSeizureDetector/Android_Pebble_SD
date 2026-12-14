@@ -44,6 +44,18 @@
                 android:textStyle="bold"
                 android:padding="8dp" />
 
+            <!-- Message of the day indicator (info / security). Hidden when there is nothing unread. -->
+            <ImageView
+                android:id="@+id/motd_icon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_vertical|end"
+                android:padding="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/motd_info_desc"
+                android:src="@drawable/ic_motd_info"
+                android:visibility="gone" />
+
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView

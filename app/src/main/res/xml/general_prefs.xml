@@ -63,6 +63,12 @@
         android:title="@string/advanced_section_order_title" />
 
     <CheckBoxPreference
+        android:defaultValue="true"
+        android:key="pref_motd_enabled"
+        android:summary="@string/motd_pref_summary"
+        android:title="@string/motd_pref_title" />
+
+    <CheckBoxPreference
         android:defaultValue="false"
         android:key="pref_developer_mode"
         android:summary="@string/developer_mode_summary"

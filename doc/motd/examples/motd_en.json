@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "messages": [
+    {
+      "id": 1,
+      "type": "info",
+      "title": "Welcome to Message of the Day",
+      "text": "From time to time the OpenSeizureDetector team may publish short notices here. You can switch this off in Settings.",
+      "url": "https://www.openseizuredetector.org.uk/",
+      "expires": "2027-12-31"
+    },
+    {
+      "id": 2,
+      "type": "security",
+      "title": "Example security notice",
+      "text": "This is an example. Security notices stay visible until you dismiss them, or until the app is updated past the affected versions.",
+      "minVersionCode": 200,
+      "maxVersionCode": 216
+    }
+  ]
+}

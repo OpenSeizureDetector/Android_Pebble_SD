@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Information available" badge. White disc with a blue outline so it stays visible on any
+     status card colour (green / orange / red / grey). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1565C0"
+        android:strokeWidth="1.5"
+        android:pathData="M12,2.5A9.5,9.5 0 1,0 12,21.5A9.5,9.5 0 1,0 12,2.5Z" />
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M11,10.5h2v6.5h-2z" />
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M12,6.6A1.3,1.3 0 1,0 12,9.2A1.3,1.3 0 1,0 12,6.6Z" />
+</vector>
