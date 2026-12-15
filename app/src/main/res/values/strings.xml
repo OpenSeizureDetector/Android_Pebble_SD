@@ -1060,7 +1060,6 @@
     <string name="local_network_open_settings">Open settings</string>
     <string name="local_network_not_now">Not now</string>
     <string name="local_network_permission_warning">Waiting for local network permission…</string>
-
     <!-- Message of the day -->
     <string name="motd_info_desc">Information available. Tap to read.</string>
     <string name="motd_security_desc">Security notice available. Tap to read.</string>
@@ -1070,6 +1069,6 @@
     <string name="motd_more">More…</string>
     <string name="motd_close">Close</string>
     <string name="motd_dismiss">Dismiss security notice</string>
-    <string name="motd_pref_title">Show messages from the OpenSeizureDetector team</string>
+    <string name="motd_pref_title">Show OSD messages</string>
     <string name="motd_pref_summary">About once a day, check osdapi.org.uk for information and security notices. The server can see your IP address and language, but nothing else is sent.</string>
 </resources>

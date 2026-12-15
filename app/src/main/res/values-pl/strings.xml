@@ -1000,4 +1000,15 @@
     <string name="local_network_open_settings">Otwórz ustawienia</string>
     <string name="local_network_not_now">Nie teraz</string>
     <string name="local_network_permission_warning">Oczekiwanie na zgodę na dostęp do sieci lokalnej…</string>
+    <!-- Message of the day -->
+    <string name="motd_info_desc">Dostępne informacje. Dotknij, aby przeczytać.</string>
+    <string name="motd_security_desc">Dostępny komunikat dotyczący bezpieczeństwa. Dotknij, aby przeczytać.</string>
+    <string name="motd_dialog_title">Wiadomości</string>
+    <string name="motd_title_info">Informacje</string>
+    <string name="motd_title_security">Komunikat dotyczący bezpieczeństwa</string>
+    <string name="motd_more">Więcej…</string>
+    <string name="motd_close">Zamknij</string>
+    <string name="motd_dismiss">Ukryj komunikat dotyczący bezpieczeństwa</string>
+    <string name="motd_pref_title">Pokaż wiadomości OSD</string>
+    <string name="motd_pref_summary">Mniej więcej raz dziennie sprawdzana jest strona osdapi.org.uk w poszukiwaniu informacji i komunikatów dotyczących bezpieczeństwa. Serwer może rozpoznać adres IP i język, ale żadne inne dane nie są przesyłane.</string>
 </resources>
