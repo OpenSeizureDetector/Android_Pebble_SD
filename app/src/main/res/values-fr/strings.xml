@@ -1007,4 +1007,15 @@
     <string name="local_network_open_settings">Ouvrir les paramètres</string>
     <string name="local_network_not_now">Pas maintenant</string>
     <string name="local_network_permission_warning">En attente de l\'autorisation d\'accès au réseau local…</string>
+    <!-- Message of the day -->
+    <string name="motd_info_desc">Information disponible. Appuyer pour lire.</string>
+    <string name="motd_security_desc">Avis de sécurité disponible. Appuyer pour lire.</string>
+    <string name="motd_dialog_title">Messages</string>
+    <string name="motd_title_info">Information</string>
+    <string name="motd_title_security">Avis de sécurité</string>
+    <string name="motd_more">Plus…</string>
+    <string name="motd_close">Fermer</string>
+    <string name="motd_dismiss">Masquer l\'avis de sécurité</string>
+    <string name="motd_pref_title">Afficher les messages OSD</string>
+    <string name="motd_pref_summary">Environ une fois par jour, le site osdapi.org.uk est consulté pour vérifier la disponibilité d\'informations et d\'avis de sécurité. Le serveur peut détecter l\'adresse IP et la langue, mais aucune autre donnée n\'est transmise.</string>
 </resources>
