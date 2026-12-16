@@ -3,6 +3,8 @@ package uk.org.openseizuredetector.activity.main;
 import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -140,7 +142,7 @@ public class PinEntryDialog extends AppCompatDialogFragment {
                         showStatus("Authentication successful!", true);
                         
                         // Dismiss dialog after a short delay
-                        getView().postDelayed(() -> {
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
                             dismissAllowingStateLoss();
                             if (mListener != null) {
                                 mListener.onPinEntrySuccess(token);
