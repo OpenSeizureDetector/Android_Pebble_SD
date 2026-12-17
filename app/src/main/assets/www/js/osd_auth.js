@@ -12,9 +12,6 @@ const OsdAuth = (() => {
     const TOKEN_KEY = 'osd_token';
     const TOKEN_EXPIRY_KEY = 'osd_token_expiry';
     
-    // Token lifetime: 24 hours (must match server's expiresIn value)
-    const TOKEN_LIFETIME_MS = 86400 * 1000;
-    
     let cachedToken = null;
     
     /**
@@ -40,25 +37,24 @@ const OsdAuth = (() => {
     }
     
     /**
-     * Store token and expiry time.
+     * Store the token. Tokens do not expire; the server decides when a token is no longer valid.
      * Called after successful PIN authentication.
      * 
      * @param {string} token - Bearer token from server
-     * @param {number} expiresIn - Lifetime in seconds (from server response)
      */
-    function setToken(token, expiresIn) {
+    function setToken(token) {
         if (!token) {
             console.error('[OsdAuth] Cannot set empty token');
             return false;
         }
         
         cachedToken = token;
-        const expiryTime = Date.now() + (expiresIn * 1000);
         
         try {
             localStorage.setItem(TOKEN_KEY, token);
-            localStorage.setItem(TOKEN_EXPIRY_KEY, expiryTime.toString());
-            console.log('[OsdAuth] Token stored. Expires in', expiresIn, 'seconds');
+            // Remove any expiry stored by an earlier version
+            localStorage.removeItem(TOKEN_EXPIRY_KEY);
+            console.log('[OsdAuth] Token stored');
             return true;
         } catch (e) {
             console.error('[OsdAuth] Failed to store token:', e);
@@ -205,7 +201,7 @@ const OsdAuth = (() => {
         })
         .then(data => {
             if (data.status === 'ok' && data.token) {
-                setToken(data.token, data.expiresIn || 86400);
+                setToken(data.token);
                 console.log('[OsdAuth] Authentication successful');
                 if (onSuccess) onSuccess();
             } else {

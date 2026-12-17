@@ -12,6 +12,7 @@ import android.os.Looper;
 import uk.org.openseizuredetector.data.logging.Log;
 
 import androidx.preference.PreferenceManager;
+import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
 import org.json.JSONException;
 
@@ -302,8 +303,7 @@ public class SdDataSourceNetwork extends SdDataSource {
      * @return the token string, or null if none is set
      */
     private String getAuthToken() {
-        SharedPreferences SP = PreferenceManager.getDefaultSharedPreferences(mContext);
-        return SP.getString("webApiAuthToken", null);
+        return NetworkAuthenticationHelper.getAuthToken(mContext);
     }
 
     // Given a URL, establishes an HttpUrlConnection and retrieves

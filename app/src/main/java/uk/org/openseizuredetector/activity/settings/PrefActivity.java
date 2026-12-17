@@ -91,7 +91,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
 import uk.org.openseizuredetector.activity.main.PinEntryDialog;
+import uk.org.openseizuredetector.activity.main.ConnectActivity;
 import uk.org.openseizuredetector.activity.startup.StartupActivity;
+import uk.org.openseizuredetector.webserver.RemoteClientStore;
 import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
 import com.google.android.material.color.MaterialColors;
@@ -424,6 +426,12 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         // We need this because the shutdown reason and time are updated by the server when it shuts down, and we don't want to trigger a restart just because those values changed.
         // Part of fix for Issue #340.
+        // The web server reads these on each request, so changing them needs no restart.
+        if (s.equals("RequireAuthentication") || s.equals("RemoteAccessDisabled") || s.equals(RemoteClientStore.PREF_KEY)) {
+            Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, no server restart needed.");
+            return;
+        }
+
         if (s.equals("SdServer_ShutdownReason") || s.equals("SdServer_ShutdownTime")) {
             Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, NOT marking preference as changed to avoid unnecessary restarts.");
             mPrefChanged = false;
@@ -670,6 +678,30 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         SectionOrderDialog.show(requireContext());
                         return true;
                     }
+                });
+            }
+
+            Preference connect = findPreference("pref_remote_connect");
+            if (connect != null) {
+                connect.setOnPreferenceClickListener(pref -> {
+                    startActivity(new Intent(requireContext(), ConnectActivity.class));
+                    return true;
+                });
+            }
+
+            Preference logout = findPreference("pref_remote_logout");
+            if (logout != null) {
+                logout.setOnPreferenceClickListener(pref -> {
+                    new MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.remote_logout_confirm_title)
+                            .setMessage(R.string.remote_logout_confirm_message)
+                            .setPositiveButton(R.string.remote_logout_confirm_button, (dialog, which) -> {
+                                RemoteClientStore.clearAll(requireContext());
+                                Toast.makeText(requireContext(), R.string.remote_logout_done, Toast.LENGTH_SHORT).show();
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                    return true;
                 });
             }
         }

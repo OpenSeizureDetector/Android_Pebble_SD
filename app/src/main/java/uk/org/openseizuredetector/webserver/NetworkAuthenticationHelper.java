@@ -24,6 +24,9 @@ import org.json.JSONObject;
  */
 public class NetworkAuthenticationHelper {
     private static final String TAG = "NetworkAuthHelper";
+    // Token issued by a host web server for the Network Data Source. Kept separate from
+    // the remote API login token ("webApiAuthToken"), which is unrelated.
+    private static final String PREF_AUTH_TOKEN = "networkDataSourceAuthToken";
     
     /**
      * Check if a Network Data Source needs authentication (no token stored).
@@ -33,7 +36,7 @@ public class NetworkAuthenticationHelper {
      */
     public static boolean needsAuthentication(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        String token = prefs.getString("webApiAuthToken", null);
+        String token = prefs.getString(PREF_AUTH_TOKEN, null);
         boolean needs = token == null || token.isEmpty();
         Log.i(TAG, "needsAuthentication() - returns " + needs);
         return needs;
@@ -130,8 +133,8 @@ public class NetworkAuthenticationHelper {
                 Log.e(TAG, "storeAuthToken() - ERROR: SharedPreferences is null!");
                 return;
             }
-            prefs.edit().putString("webApiAuthToken", token).apply();
-            Log.i(TAG, "storeAuthToken() - token stored: " + (token != null ? token.substring(0, Math.min(8, token.length())) + "..." : "null"));
+            prefs.edit().putString(PREF_AUTH_TOKEN, token).apply();
+            Log.i(TAG, "storeAuthToken() - token stored");
         } catch (Exception e) {
             Log.e(TAG, "storeAuthToken() - error storing token: " + e.toString());
             e.printStackTrace();
@@ -147,7 +150,7 @@ public class NetworkAuthenticationHelper {
     public static String getAuthToken(Context context) {
         try {
             SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-            return prefs.getString("webApiAuthToken", null);
+            return prefs.getString(PREF_AUTH_TOKEN, null);
         } catch (Exception e) {
             Log.e(TAG, "getAuthToken() - error retrieving token: " + e.toString());
             return null;
@@ -162,7 +165,7 @@ public class NetworkAuthenticationHelper {
     public static void clearAuthToken(Context context) {
         try {
             SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-            prefs.edit().remove("webApiAuthToken").apply();
+            prefs.edit().remove(PREF_AUTH_TOKEN).apply();
             Log.i(TAG, "clearAuthToken() - token cleared");
         } catch (Exception e) {
             Log.e(TAG, "clearAuthToken() - error clearing token: " + e.toString());

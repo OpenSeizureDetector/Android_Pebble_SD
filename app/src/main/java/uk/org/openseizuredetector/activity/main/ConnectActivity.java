@@ -17,7 +17,6 @@ import android.os.Bundle;
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.data.logging.Log;
 import uk.org.openseizuredetector.utils.OsdUtil;
-import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -82,20 +81,6 @@ public class ConnectActivity extends AppCompatActivity {
                     String response = readStream(is);
                     JSONObject json = new JSONObject(response);
                     currentPin = json.getString("pin");
-                    
-                    // Host device automatically gets a token so it doesn't need to authenticate
-                    // This allows the host to access the web interface without entering PIN
-                    String hostToken = generateHostToken();
-                    Log.d(TAG, "Generated host token: " + hostToken.substring(0, 8) + "...");
-                    NetworkAuthenticationHelper.storeAuthToken(ConnectActivity.this, hostToken);
-                    
-                    // Verify token was actually stored
-                    String verifyToken = NetworkAuthenticationHelper.getAuthToken(ConnectActivity.this);
-                    if (verifyToken != null) {
-                        Log.d(TAG, "Host device token stored successfully and verified!");
-                    } else {
-                        Log.e(TAG, "ERROR: Token was not stored - verification failed!");
-                    }
 
                     mHandler.post(this::displayPinAndQR);
                     mHandler.post(this::startTimer);
@@ -115,15 +100,6 @@ public class ConnectActivity extends AppCompatActivity {
      * Generate a host token so the host device doesn't need to authenticate.
      * This is different from the remote device token - it's just stored locally.
      */
-    private String generateHostToken() {
-        java.util.Random random = new java.util.Random();
-        StringBuilder sb = new StringBuilder(32);
-        for (int i = 0; i < 32; i++) {
-            sb.append(String.format("%x", random.nextInt(16)));
-        }
-        return sb.toString();
-    }
-
     /**
      * Display the PIN and generate/display the QR code.
      */

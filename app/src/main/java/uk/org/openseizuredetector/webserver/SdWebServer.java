@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -62,40 +63,16 @@ public class SdWebServer extends NanoHTTPD {
 
 
     /**
-     * Get the stored authentication token from SharedPreferences.
-     * @return the stored token, or null if none is set
-     */
-    private String getStoredToken() {
-        try {
-            android.content.SharedPreferences SP = android.preference.PreferenceManager
-                    .getDefaultSharedPreferences(mContext);
-            String token = SP.getString("webApiAuthToken", null);
-            Log.v(TAG, "getStoredToken() - token exists: " + (token != null));
-            return token;
-        } catch (Exception e) {
-            Log.e(TAG, "getStoredToken() - error: " + e.toString());
-            return null;
-        }
-    }
-
-    /**
-     * Check whether the provided token string is a valid token for the web server.
+     * Check whether the provided token string belongs to a paired remote client.
      * @param token the token string to check
      * @return true if the token is valid, false otherwise
      */
     private boolean isValidToken(String token) {
-        String storedToken = getStoredToken();
-        // If no token is stored, accept all requests (backwards compatible until auth is enabled)
-        if (storedToken == null || storedToken.isEmpty()) {
-            Log.w(TAG, "isValidToken() no token stored - authentication not enabled, returning true");
-            return true;
-        }
-        // Compare the provided token with the stored token (case-sensitive, exact match)
-        boolean valid = storedToken.equals(token);
+        boolean valid = RemoteClientStore.isValidToken(mContext, token);
         if (valid) {
-            Log.v(TAG, "isValidToken() token matches stored token");
+            Log.v(TAG, "isValidToken() token matches a paired client");
         } else {
-            Log.w(TAG, "isValidToken() token mismatch - stored=" + storedToken + " provided=" + token);
+            Log.w(TAG, "isValidToken() no paired client matches the provided token");
         }
         return valid;
     }
@@ -142,18 +119,19 @@ public class SdWebServer extends NanoHTTPD {
         it = header.keySet().iterator();
         while (it.hasNext()) {
             Object key = it.next();
-            Object value = header.get(key);
+            Object value = isSensitiveHeader((String) key) ? "[redacted]" : header.get(key);
             Log.v(TAG,"Request header - key="+key+" value="+value);
         }
 
-        // We allow unauthenticated requests from localhost (127.0.0.1)
-        boolean isLocalhostRequest = false;
-        if (header.get("remote-addr") != null) {
-            Log.v(TAG, "Request from remote address: " + header.get("remote-addr"));
-            if (header.get("remote-addr").equals("127.0.0.1")) {
-                Log.v(TAG, "Request from localhost - authentication not required");
-                isLocalhostRequest = true;
-            }
+        // Requests from this device (loopback, 127.0.0.0/8 or ::1) skip authentication
+        boolean isLocalhostRequest = isLocalhostAddress(header.get("remote-addr"));
+        if (isLocalhostRequest) {
+            Log.v(TAG, "Request from localhost - authentication not required");
+        }
+
+        if (!isLocalhostRequest && isRemoteAccessDisabled()) {
+            Log.i(TAG, "Remote access disabled - rejecting request to " + uri + " from " + header.get("remote-addr"));
+            return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Remote access is disabled on this device");
         }
 
         // Handle /auth/session endpoint (create new pairing session)
@@ -202,14 +180,12 @@ public class SdWebServer extends NanoHTTPD {
         }
 
         // Check if authentication is required for this endpoint
-        String storedToken = getStoredToken();
         boolean authRequired = isAuthenticationRequired();
-        Log.d(TAG, "serve() - uri=" + uri + ", isLocalhostRequest=" + isLocalhostRequest + 
-                ", storedToken exists=" + (storedToken != null) + ", authRequired=" + authRequired + 
-                ", providedToken=" + token);
+        Log.d(TAG, "serve() - uri=" + uri + ", isLocalhostRequest=" + isLocalhostRequest +
+                ", authRequired=" + authRequired + ", tokenProvided=" + (token != null));
         
         // For root and index.html, check auth before rewriting URI
-        if ((uri.equals("/") || uri.equals("/index.html")) && authRequired) {
+        if ((uri.equals("/") || uri.equals("/index.html")) && authRequired && !isLocalhostRequest) {
             Log.d(TAG, "serve() - checking auth for / or /index.html");
             if (token == null || token.isEmpty() || !isValidToken(token)) {
                 Log.i(TAG, "Unauthenticated request to / or /index.html - returning auth form");
@@ -219,10 +195,10 @@ public class SdWebServer extends NanoHTTPD {
         }
         
         // For other protected endpoints, reject if not authenticated
-        if (authRequired && (token == null || token.isEmpty() || !isValidToken(token))) {
+        if (authRequired && !isLocalhostRequest && (token == null || token.isEmpty() || !isValidToken(token))) {
             if (!uri.startsWith("/auth/") && !uri.startsWith("/js/") && !uri.startsWith("/css/") && 
                 !uri.startsWith("/img/") && !uri.startsWith("/favicon")) {
-                Log.i(TAG, "Unauthorized request to " + uri + " - token is null or invalid and not from localhost - token=" + token+" - isValidToken=" + isValidToken(token));
+                Log.i(TAG, "Unauthorized request to " + uri + " - no valid token and not from localhost");
                 Response unauthorized = new Response(
                         Response.Status.UNAUTHORIZED,
                         NanoHTTPD.MIME_PLAINTEXT,
@@ -232,7 +208,7 @@ public class SdWebServer extends NanoHTTPD {
                 return unauthorized;
             }
         } else {
-            Log.v(TAG, "Authorized request - token is valid or from localhost - token=" + token + " - isValidToken=" + isValidToken(token));
+            Log.v(TAG, "Authorized request to " + uri + " - token is valid or request is from localhost");
         }
 
         if (uri.equals("/")) uri = "/index.html";
@@ -251,7 +227,7 @@ public class SdWebServer extends NanoHTTPD {
                         break;
                     case POST:
                         Log.v(TAG, "WebServer.serve() - POST /data - receiving data from device: parameters=" + parameters.toString());
-                        Log.v(TAG, "              header=" + header.toString());
+                        Log.v(TAG, "              header=" + redactHeaders(header));
                         Log.v(TAG, "              files=" + files.toString());
                         String postData = files.get("postData");
                         Log.v(TAG, "              postData=" + postData);
@@ -287,7 +263,7 @@ public class SdWebServer extends NanoHTTPD {
                         break;
                     case POST:
                         Log.v(TAG, "WebServer.serve() - POST /settings - receiving data from device: parameters=" + parameters.toString());
-                        Log.v(TAG, "              header=" + header.toString());
+                        Log.v(TAG, "              header=" + redactHeaders(header));
                         Log.v(TAG, "              files=" + files.toString());
                         // Send the data to the SdDataSource so the app can pick it up.
                         if (parameters != null) {
@@ -518,7 +494,7 @@ public class SdWebServer extends NanoHTTPD {
     private Response handleAuthSessionPost(IHTTPSession session) {
         // Check it's from localhost (only host device app can create sessions)
         String remoteAddr = session.getHeaders().get("remote-addr");
-        if (remoteAddr == null || !remoteAddr.equals("127.0.0.1")) {
+        if (!isLocalhostAddress(remoteAddr)) {
             Log.w(TAG, "handleAuthSessionPost() - unauthorized attempt from " + remoteAddr);
             return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT,
                     "Session creation only allowed from localhost");
@@ -552,7 +528,7 @@ public class SdWebServer extends NanoHTTPD {
         String pin = null;
         String body = null;
         
-        Log.v(TAG, "handleAuthConnectPost() - Incoming headers: " + session.getHeaders().toString());
+        Log.v(TAG, "handleAuthConnectPost() - Incoming headers: " + redactHeaders(session.getHeaders()));
         
         try {
             // Use parseBody for all requests - it handles both form data and raw JSON
@@ -645,15 +621,14 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        // PIN is valid - generate and store a bearer token
+        // PIN is valid - generate a bearer token for this client and store it
         String token = generateBearerToken();
-        storeToken(token);
+        RemoteClientStore.addClient(mContext, token, clientIp);
 
         try {
             JSONObject response = new JSONObject();
             response.put("status", "ok");
             response.put("token", token);
-            response.put("expiresIn", 86400);  // 24 hours
 
             Response res = new Response(Response.Status.OK, "application/json", response.toString());
             res.addHeader("Cache-Control", "no-cache");
@@ -715,22 +690,43 @@ public class SdWebServer extends NanoHTTPD {
     }
 
     /**
-     * Store the authentication token in SharedPreferences so it persists across sessions.
+     * @param remoteAddr the remote-addr header of a request (an IP literal from the socket)
+     * @return true if the request came from this device
      */
-    private void storeToken(String token) {
-        if (mSdServer == null || mSdServer.mSdData == null) {
-            Log.w(TAG, "storeToken() - mSdServer or mSdData is null, cannot store token");
-            return;
+    private static boolean isSensitiveHeader(String name) {
+        return "authorization".equalsIgnoreCase(name) || "cookie".equalsIgnoreCase(name);
+    }
+
+    /**
+     * @return a copy of the headers safe to log, with credential values replaced
+     */
+    private static Map<String, String> redactHeaders(Map<String, String> headers) {
+        Map<String, String> safe = new HashMap<>();
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            safe.put(entry.getKey(), isSensitiveHeader(entry.getKey()) ? "[redacted]" : entry.getValue());
+        }
+        return safe;
+    }
+
+    private static boolean isLocalhostAddress(String remoteAddr) {
+        if (remoteAddr == null) {
+            return false;
         }
         try {
-            android.content.SharedPreferences SP = android.preference.PreferenceManager
-                    .getDefaultSharedPreferences(mContext);
-            android.content.SharedPreferences.Editor editor = SP.edit();
-            editor.putString("webApiAuthToken", token);
-            editor.apply();
-            Log.i(TAG, "Token stored in SharedPreferences: " + token);
+            return InetAddress.getByName(remoteAddr).isLoopbackAddress();
         } catch (Exception e) {
-            Log.e(TAG, "Error storing token: " + e.toString());
+            return false;
+        }
+    }
+
+    private boolean isRemoteAccessDisabled() {
+        try {
+            android.content.SharedPreferences SP = android.preference.PreferenceManager
+                .getDefaultSharedPreferences(mContext);
+            return SP.getBoolean("RemoteAccessDisabled", false);
+        } catch (Exception e) {
+            Log.e(TAG, "Error retrieving RemoteAccessDisabled: " + e.toString());
+            return false;
         }
     }
 
@@ -792,9 +788,7 @@ public class SdWebServer extends NanoHTTPD {
                 "        if (xhr.status === 200) {\n" +
                 "          var resp = JSON.parse(xhr.responseText);\n" +
                 "          localStorage.setItem('osd_token', resp.token);\n" +
-                "          if (resp.expiresIn) {\n" +
-                "            localStorage.setItem('osd_token_expiry', (Date.now() + (resp.expiresIn * 1000)).toString());\n" +
-                "          }\n" +
+                "          localStorage.removeItem('osd_token_expiry');\n" +
                 "          window.location.href = '/';\n" +
                 "        } else {\n" +
                 "          try {\n" +
