@@ -46,6 +46,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.Fragment;
 import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
@@ -134,13 +135,19 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         String title;
         int summaryRes;
         String algorithmKey; // Key to check if this header should be visible
+        int xmlRes;          // Preferences XML shown by XmlPrefsFragment (0 if fragmentClass is used)
 
-        HeaderItem(String fragmentClass, String title, int summaryRes, String algorithmKey) {
+        HeaderItem(String fragmentClass, String title, int summaryRes, String algorithmKey, int xmlRes) {
             this.fragmentClass = fragmentClass;
             this.title = title;
             this.summaryRes = summaryRes;
             this.algorithmKey = algorithmKey;
+            this.xmlRes = xmlRes;
         }
+    }
+
+    private interface PageFactory {
+        Fragment create();
     }
 
     /**
@@ -192,7 +199,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 HeaderItem hi = mHeaders.get(position);
                 Log.i(TAG, "Header clicked: " + hi.title + " (" + hi.fragmentClass + ")");
-                showPreferenceFragment(hi.fragmentClass);
+                openPreferenceFragment(hi.fragmentClass, hi.xmlRes);
             }
         });
 
@@ -200,7 +207,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         String fragmentToShow = getIntent().getStringExtra("fragment");
         if (fragmentToShow != null) {
-            showPreferenceFragment(fragmentToShow);
+            openPreferenceFragment(fragmentToShow, 0);
         }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -257,6 +264,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             android.content.res.XmlResourceParser xrp = getResources().getXml(R.xml.preference_headers);
             int eventType = xrp.getEventType();
             final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
+            final String APP_NS = "http://schemas.android.com/apk/res-auto";
             while (eventType != android.content.res.XmlResourceParser.END_DOCUMENT) {
                 if (eventType == android.content.res.XmlResourceParser.START_TAG) {
                     String name = xrp.getName();
@@ -273,8 +281,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
                         int summaryRes = xrp.getAttributeResourceValue(ANDROID_NS, "summary", 0);
                         String algKey = xrp.getAttributeValue(null, "algorithmKey");
+                        int xmlRes = xrp.getAttributeResourceValue(APP_NS, "osd_pref_xml", 0);
 
-                        mAllHeaders.add(new HeaderItem(fragment, title, summaryRes, algKey));
+                        mAllHeaders.add(new HeaderItem(fragment, title, summaryRes, algKey, xmlRes));
                     }
                 }
                 eventType = xrp.next();
@@ -285,29 +294,33 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         }
     }
 
-    private void showPreferenceFragment(String fragmentClassName) {
+    private void openPreferenceFragment(String fragmentClassName, int xmlRes) {
         try {
-            Class<?> cls = Class.forName(fragmentClassName);
-            androidx.fragment.app.Fragment frag = (androidx.fragment.app.Fragment) cls.getDeclaredConstructor().newInstance();
-
-            ListView headerList = findViewById(R.id.pref_header_list);
-            FrameLayout detailContainer = findViewById(R.id.pref_fragment_container);
-
-            if (headerList != null) {
-                headerList.setVisibility(View.GONE);
-            }
-            if (detailContainer != null) {
-                detailContainer.setVisibility(View.VISIBLE);
-            }
-
-            getSupportFragmentManager()
-                    .beginTransaction()
-                    .replace(R.id.pref_fragment_container, frag)
-                    .addToBackStack(null)
-                    .commit();
+            Fragment frag = xmlRes != 0
+                    ? XmlPrefsFragment.newInstance(xmlRes)
+                    : (Fragment) Class.forName(fragmentClassName).getDeclaredConstructor().newInstance();
+            showPreferenceFragment(frag);
         } catch (Exception e) {
-            Log.e(TAG, "showPreferenceFragment() - failed to instantiate fragment " + fragmentClassName + ": " + e.toString());
+            Log.e(TAG, "openPreferenceFragment() - failed to instantiate fragment " + fragmentClassName + ": " + e.toString());
         }
+    }
+
+    private void showPreferenceFragment(Fragment frag) {
+        ListView headerList = findViewById(R.id.pref_header_list);
+        FrameLayout detailContainer = findViewById(R.id.pref_fragment_container);
+
+        if (headerList != null) {
+            headerList.setVisibility(View.GONE);
+        }
+        if (detailContainer != null) {
+            detailContainer.setVisibility(View.VISIBLE);
+        }
+
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.pref_fragment_container, frag)
+                .addToBackStack(null)
+                .commit();
     }
 
     private void updateHeaders() {
@@ -324,19 +337,13 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
             if (basicMode) {
                 // In basic mode, hide advanced settings
-                if (
-                        fragmentName.contains("LoggingPrefsFragment") ||
-                                fragmentName.contains("PebbleDatasourcePrefsFragment")) {
+                if (h.xmlRes == R.xml.logging_prefs || h.xmlRes == R.xml.pebble_datasource_prefs) {
                     Log.d(TAG, "updateHeaders(): Skipping " + fragmentName + " in basic mode");
                     continue;
                 }
             }
 
-            if (fragmentName.contains("PebbleDatasourcePrefsFragment") && !"Pebble".equals(currentDatasource)) {
-                continue;
-            }
-            if (fragmentName.contains("NetworkDatasourcePrefsFragment") && !"Network".equals(currentDatasource)) {
-                Log.d(TAG, "updateHeaders(): Skipping NetworkDatasourcePrefsFragment");
+            if (h.xmlRes == R.xml.pebble_datasource_prefs && !"Pebble".equals(currentDatasource)) {
                 continue;
             }
 
@@ -1283,13 +1290,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         }
     }
 
-    public static class LoggingPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.logging_prefs, rootKey);
-        }
-    }
-
     public static class AlgorithmSelectionPrefsFragment extends PreferenceFragmentCompat implements SharedPreferences.OnSharedPreferenceChangeListener {
         private PreferenceCategory mSettingsCategory;
         private boolean mBasicMode;
@@ -1388,36 +1388,43 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(getContext());
 
-            addSettingLink("Algorithm Voting", "Configure how multiple algorithms work together", VotingPrefsFragment.class.getName());
+            addSettingLink("Algorithm Voting", "Configure how multiple algorithms work together", R.xml.sd_prefs_voting);
 
             if (PreferenceUtils.getBooleanFromXml(sp, "OsdAlarmActive")) {
-                addSettingLink("OSD Algorithm Settings", "Core vibration detection parameters", OsdAlgPrefsFragment.class.getName());
+                addSettingLink("OSD Algorithm Settings", "Core vibration detection parameters", R.xml.sd_prefs_osd);
             }
             if (PreferenceUtils.getBooleanFromXml(sp, "FlapAlarmActive")) {
-                addSettingLink("Flap Alarm Settings", "Experimental arm flapping detection", FlapAlgPrefsFragment.class.getName());
+                addSettingLink("Flap Alarm Settings", "Experimental arm flapping detection", R.xml.sd_prefs_flap);
             }
             if (PreferenceUtils.getBooleanFromXml(sp, "CnnAlarmActive")) {
-                addSettingLink("Machine Learning Settings", "Manage models and sensitivity", MlAlgPrefsFragment.class.getName());
+                addSettingLink("Machine Learning Settings", "Manage models and sensitivity", () -> new MlAlgPrefsFragment());
             }
             if (PreferenceUtils.getBooleanFromXml(sp, "HRAlarmActive")) {
-                addSettingLink("Heart Rate Settings", "Threshold and adaptive alarms", HrAlgPrefsFragment.class.getName());
+                addSettingLink("Heart Rate Settings", "Threshold and adaptive alarms", R.xml.sd_prefs_hr);
             }
             if (PreferenceUtils.getBooleanFromXml(sp, "O2SatAlarmActive")) {
-                addSettingLink("O2 Saturation Settings", "Oxygen saturation alarm levels", O2SatPrefsFragment.class.getName());
+                addSettingLink("O2 Saturation Settings", "Oxygen saturation alarm levels", R.xml.sd_prefs_o2);
             }
             if (PreferenceUtils.getBooleanFromXml(sp, "FallActive")) {
-                addSettingLink("Fall Detection Settings", "Fall detection sensitivity", FallAlgPrefsFragment.class.getName());
+                addSettingLink("Fall Detection Settings", "Fall detection sensitivity", R.xml.sd_prefs_fall);
             }
             if (PreferenceUtils.getBooleanFromXml(sp, "FidgetDetectorEnabled")) {
-                addSettingLink("Fidget Settings", "Configure fidget detector parameters", FidgetAlgPrefsFragment.class.getName());
+                addSettingLink("Fidget Settings", "Configure fidget detector parameters", R.xml.sd_prefs_fidget);
             }
         }
 
-        private void addSettingLink(String title, String summary, String fragmentClass) {
+        private void addSettingLink(String title, String summary, int xmlRes) {
+            addSettingLink(title, summary, () -> XmlPrefsFragment.newInstance(xmlRes));
+        }
+
+        private void addSettingLink(String title, String summary, PageFactory factory) {
             Preference pref = new Preference(getPreferenceManager().getContext());
             pref.setTitle(title);
             pref.setSummary(summary);
-            pref.setFragment(fragmentClass);
+            pref.setOnPreferenceClickListener(p -> {
+                ((PrefActivity) requireActivity()).showPreferenceFragment(factory.create());
+                return true;
+            });
             mSettingsCategory.addPreference(pref);
         }
 
@@ -1465,27 +1472,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             };
 
             MlAutoConfigurator.configure(this, options);
-        }
-    }
-
-    public static class VotingPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_voting, rootKey);
-        }
-    }
-
-    public static class OsdAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_osd, rootKey);
-        }
-    }
-
-    public static class FlapAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_flap, rootKey);
         }
     }
 
@@ -1741,41 +1727,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         .setNegativeButton("Cancel", null)
                         .show();
             });
-        }
-    }
-
-    public static class HrAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_hr, rootKey);
-        }
-    }
-
-    public static class O2SatPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_o2, rootKey);
-        }
-    }
-
-    public static class FallAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_fall, rootKey);
-        }
-    }
-
-    public static class FidgetAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_fidget, rootKey);
-        }
-    }
-
-    public static class PebbleDatasourcePrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.pebble_datasource_prefs, rootKey);
         }
     }
 }
