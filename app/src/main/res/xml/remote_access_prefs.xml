@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <CheckBoxPreference
+        android:key="RequireAuthentication"
+        android:defaultValue="true"
+        android:title="@string/require_authentication"
+        android:summary="@string/require_authentication_summary" />
+
+    <CheckBoxPreference
+        android:key="RemoteAccessDisabled"
+        android:defaultValue="false"
+        android:title="@string/remote_access_disabled_title"
+        android:summary="@string/remote_access_disabled_summary" />
+
+    <Preference
+        android:key="pref_remote_connect"
+        android:persistent="false"
+        android:title="@string/connect_to_remote"
+        android:summary="@string/remote_connect_summary" />
+
+    <Preference
+        android:key="pref_remote_devices"
+        android:persistent="false"
+        android:title="@string/remote_devices_title"
+        android:summary="@string/remote_devices_summary" />
+
+</PreferenceScreen>

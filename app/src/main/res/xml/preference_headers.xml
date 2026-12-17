@@ -13,6 +13,11 @@
         android:title="@string/data_source_settings_title"
         android:summary="@string/data_source_settings_summary" />
 
+    <header android:fragment="uk.org.openseizuredetector.activity.settings.PrefActivity$RemoteAccessPrefsFragment"
+        android:icon="@drawable/icon_24x24"
+        android:title="@string/remote_access_category"
+        android:summary="@string/remote_access_summary" />
+
     <header android:fragment="uk.org.openseizuredetector.activity.settings.PrefActivity$AlgorithmSelectionPrefsFragment"
         android:icon="@drawable/icon_24x24"
         android:title="@string/seizure_detector_settings_title"

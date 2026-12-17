@@ -34,6 +34,8 @@ import uk.org.openseizuredetector.utils.SettingsUtil;
 import uk.org.openseizuredetector.utils.PreferenceUtils;
 
 import androidx.appcompat.app.AlertDialog;
+import java.text.DateFormat;
+import java.util.Date;
 
 import android.content.Context;
 import android.content.DialogInterface;
@@ -353,6 +355,12 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             // (algorithms run on remote device, not locally) - Issue #255
             if (fragmentName.contains("AlgorithmSelectionPrefsFragment") && "Network".equals(currentDatasource)) {
                 Log.d(TAG, "updateHeaders(): Skipping AlgorithmSelectionPrefsFragment for Network datasource");
+                continue;
+            }
+
+            // The web server is not run when using the Network datasource, so remote access settings do not apply
+            if (fragmentName.contains("RemoteAccessPrefsFragment") && "Network".equals(currentDatasource)) {
+                Log.d(TAG, "updateHeaders(): Skipping RemoteAccessPrefsFragment for Network datasource");
                 continue;
             }
 
@@ -681,29 +689,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 });
             }
 
-            Preference connect = findPreference("pref_remote_connect");
-            if (connect != null) {
-                connect.setOnPreferenceClickListener(pref -> {
-                    startActivity(new Intent(requireContext(), ConnectActivity.class));
-                    return true;
-                });
-            }
-
-            Preference logout = findPreference("pref_remote_logout");
-            if (logout != null) {
-                logout.setOnPreferenceClickListener(pref -> {
-                    new MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(R.string.remote_logout_confirm_title)
-                            .setMessage(R.string.remote_logout_confirm_message)
-                            .setPositiveButton(R.string.remote_logout_confirm_button, (dialog, which) -> {
-                                RemoteClientStore.clearAll(requireContext());
-                                Toast.makeText(requireContext(), R.string.remote_logout_done, Toast.LENGTH_SHORT).show();
-                            })
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .show();
-                    return true;
-                });
-            }
         }
 
         private void setAdvancedOptionsVisible(boolean visible) {
@@ -716,6 +701,81 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     p.setVisible(visible);
                 }
             }
+        }
+    }
+
+    public static class RemoteAccessPrefsFragment extends PreferenceFragmentCompat {
+        @Override
+        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+            setPreferencesFromResource(R.xml.remote_access_prefs, rootKey);
+
+            Preference connect = findPreference("pref_remote_connect");
+            if (connect != null) {
+                connect.setOnPreferenceClickListener(pref -> {
+                    startActivity(new Intent(requireContext(), ConnectActivity.class));
+                    return true;
+                });
+            }
+
+            Preference devices = findPreference("pref_remote_devices");
+            if (devices != null) {
+                devices.setOnPreferenceClickListener(pref -> {
+                    showPairedDevicesDialog();
+                    return true;
+                });
+            }
+        }
+
+        private void showPairedDevicesDialog() {
+            List<RemoteClientStore.Client> clients = RemoteClientStore.getClients(requireContext());
+            if (clients.isEmpty()) {
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.remote_devices_title)
+                        .setMessage(R.string.remote_devices_none)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                return;
+            }
+
+            DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
+            String[] labels = new String[clients.size()];
+            for (int i = 0; i < clients.size(); i++) {
+                RemoteClientStore.Client client = clients.get(i);
+                labels[i] = getString(R.string.remote_device_item, client.label,
+                        dateFormat.format(new Date(client.createdAt)));
+            }
+
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.remote_devices_title)
+                    .setItems(labels, (dialog, which) -> confirmLogoutDevice(clients.get(which)))
+                    .setPositiveButton(R.string.remote_logout_all_button, (dialog, which) -> confirmLogoutAll())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
+        private void confirmLogoutDevice(RemoteClientStore.Client client) {
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.remote_device_logout_title)
+                    .setMessage(getString(R.string.remote_device_logout_message, client.label))
+                    .setPositiveButton(R.string.remote_logout_confirm_button, (dialog, which) -> {
+                        RemoteClientStore.removeClient(requireContext(), client.id);
+                        Toast.makeText(requireContext(), R.string.remote_device_logout_done, Toast.LENGTH_SHORT).show();
+                        showPairedDevicesDialog();
+                    })
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> showPairedDevicesDialog())
+                    .show();
+        }
+
+        private void confirmLogoutAll() {
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.remote_logout_confirm_title)
+                    .setMessage(R.string.remote_logout_confirm_message)
+                    .setPositiveButton(R.string.remote_logout_confirm_button, (dialog, which) -> {
+                        RemoteClientStore.clearAll(requireContext());
+                        Toast.makeText(requireContext(), R.string.remote_logout_done, Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
         }
     }
 
@@ -755,8 +815,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 });
             }
 
-            String selectedDataSource = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataSource", "SET_FROM_XML");
-
             // Ensure the DataSource preference shows the current selection as its summary
             try {
                 ListPreference dsPref = findPreference("DataSource");
@@ -771,27 +829,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             } catch (Exception ignored) {
             }
 
-            // Show Network DataSource configuration options if Network Datasource is selected.
-            if (selectedDataSource.equalsIgnoreCase("Network")) {
-                Log.d(TAG, "onCreatePreferences(): showing network datasource preferences");
-                // Add network datasource settings under a dedicated category within Data Source
-                PreferenceCategory netCategory = new PreferenceCategory(getPreferenceManager().getContext());
-                netCategory.setTitle(R.string.network_datasource_title);
-                getPreferenceScreen().addPreference(netCategory);
-
-                // Inflate network datasource preferences into a temporary PreferenceScreen
-                PreferenceScreen temp = getPreferenceManager().createPreferenceScreen(getContext());
-                getPreferenceManager().inflateFromResource(getContext(), R.xml.network_datasource_prefs, temp);
-
-                // Move each preference from the temporary screen into the category, removing parent first
-                while (temp.getPreferenceCount() > 0) {
-                    Preference p = temp.getPreference(0);
-                    temp.removePreference(p);
-                    netCategory.addPreference(p);
-                }
-
-                setupNetworkPreferenceListeners();
-            }
+            updateNetworkPreferences();
             // Ensure EditTextPreference summaries show the current value immediately and update automatically
             try {
                 EditTextPreference bleAddrPref = findPreference("BLE_Device_Addr");
@@ -810,37 +848,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     });
                 }
 
-                EditTextPreference serverIpPref = findPreference("ServerIP");
-                if (serverIpPref != null) {
-                    serverIpPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ServerIP", "SET_FROM_XML");
-                        return val;
-                    });
-                }
-
-                EditTextPreference updatePeriodPref = findPreference("DataUpdatePeriod");
-                if (updatePeriodPref != null) {
-                    updatePeriodPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataUpdatePeriod", "SET_FROM_XML");
-                        return val + " ms";
-                    });
-                }
-
-                EditTextPreference connectTimeoutPref = findPreference("ConnectTimeoutPeriod");
-                if (connectTimeoutPref != null) {
-                    connectTimeoutPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ConnectTimeoutPeriod", "SET_FROM_XML");
-                        return val + " ms";
-                    });
-                }
-
-                EditTextPreference readTimeoutPref = findPreference("ReadTimeoutPeriod");
-                if (readTimeoutPref != null) {
-                    readTimeoutPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ReadTimeoutPeriod", "SET_FROM_XML");
-                        return val + " ms";
-                    });
-                }
             } catch (Exception ignored) {
                 Log.e(TAG, "onCreatePreferences(): error setting summary providers for EditTextPreferences", ignored);
             }
@@ -864,6 +871,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
             if ("DataSource".equals(key)) {
                 updateBleButtonVisibility();
+                updateNetworkPreferences();
                 // Forward change to parent activity to trigger restart on exit
                 if (getActivity() instanceof PrefActivity) {
                     ((PrefActivity) getActivity()).notifyUiRestartNeeded();
@@ -928,6 +936,78 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 }
             });
             dialog.show(getChildFragmentManager(), "PinEntryDialog");
+        }
+
+        private PreferenceCategory mNetCategory;
+
+        /**
+         * Show the network datasource settings when the Network datasource is selected, and hide them otherwise.
+         * Called on page creation and whenever the DataSource preference changes.
+         */
+        private void updateNetworkPreferences() {
+            PreferenceScreen screen = getPreferenceScreen();
+            if (screen == null) return;
+            String selectedDataSource = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataSource", "SET_FROM_XML");
+            boolean isNetwork = selectedDataSource.equalsIgnoreCase("Network");
+
+            if (!isNetwork) {
+                if (mNetCategory != null) {
+                    Log.d(TAG, "updateNetworkPreferences(): hiding network datasource preferences");
+                    screen.removePreference(mNetCategory);
+                    mNetCategory = null;
+                }
+                return;
+            }
+            if (mNetCategory != null) return;
+
+            Log.d(TAG, "updateNetworkPreferences(): showing network datasource preferences");
+            // Add network datasource settings under a dedicated category within Data Source
+            mNetCategory = new PreferenceCategory(getPreferenceManager().getContext());
+            mNetCategory.setTitle(R.string.network_datasource_title);
+            screen.addPreference(mNetCategory);
+
+            // Inflate network datasource preferences into a temporary PreferenceScreen, then move them into the category
+            PreferenceScreen temp = getPreferenceManager().createPreferenceScreen(getContext());
+            getPreferenceManager().inflateFromResource(getContext(), R.xml.network_datasource_prefs, temp);
+            while (temp.getPreferenceCount() > 0) {
+                Preference p = temp.getPreference(0);
+                temp.removePreference(p);
+                mNetCategory.addPreference(p);
+            }
+
+            setupNetworkPreferenceListeners();
+
+            EditTextPreference serverIpPref = findPreference("ServerIP");
+            if (serverIpPref != null) {
+                serverIpPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ServerIP", "SET_FROM_XML");
+                    return val;
+                });
+            }
+
+            EditTextPreference updatePeriodPref = findPreference("DataUpdatePeriod");
+            if (updatePeriodPref != null) {
+                updatePeriodPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataUpdatePeriod", "SET_FROM_XML");
+                    return val + " ms";
+                });
+            }
+
+            EditTextPreference connectTimeoutPref = findPreference("ConnectTimeoutPeriod");
+            if (connectTimeoutPref != null) {
+                connectTimeoutPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ConnectTimeoutPeriod", "SET_FROM_XML");
+                    return val + " ms";
+                });
+            }
+
+            EditTextPreference readTimeoutPref = findPreference("ReadTimeoutPeriod");
+            if (readTimeoutPref != null) {
+                readTimeoutPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ReadTimeoutPeriod", "SET_FROM_XML");
+                    return val + " ms";
+                });
+            }
         }
 
         private void updateBleButtonVisibility() {

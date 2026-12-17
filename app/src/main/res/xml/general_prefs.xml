@@ -74,36 +74,6 @@
         android:summary="@string/developer_mode_summary"
         android:title="@string/developer_mode" />
 
-    <PreferenceCategory
-        android:key="pref_remote_access_category"
-        android:title="@string/remote_access_category">
-
-        <CheckBoxPreference
-            android:key="RequireAuthentication"
-            android:defaultValue="true"
-            android:title="@string/require_authentication"
-            android:summary="@string/require_authentication_summary" />
-
-        <CheckBoxPreference
-            android:key="RemoteAccessDisabled"
-            android:defaultValue="false"
-            android:title="@string/remote_access_disabled_title"
-            android:summary="@string/remote_access_disabled_summary" />
-
-        <Preference
-            android:key="pref_remote_connect"
-            android:persistent="false"
-            android:title="@string/connect_to_remote"
-            android:summary="@string/remote_connect_summary" />
-
-        <Preference
-            android:key="pref_remote_logout"
-            android:persistent="false"
-            android:title="@string/remote_logout_title"
-            android:summary="@string/remote_logout_summary" />
-
-    </PreferenceCategory>
-
     <EditTextPreference
         android:defaultValue=""
         android:key="AppVersionName"

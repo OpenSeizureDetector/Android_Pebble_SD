@@ -196,8 +196,7 @@ public class SdWebServer extends NanoHTTPD {
         
         // For other protected endpoints, reject if not authenticated
         if (authRequired && !isLocalhostRequest && (token == null || token.isEmpty() || !isValidToken(token))) {
-            if (!uri.startsWith("/auth/") && !uri.startsWith("/js/") && !uri.startsWith("/css/") && 
-                !uri.startsWith("/img/") && !uri.startsWith("/favicon")) {
+            if (!uri.startsWith("/auth/")) {
                 Log.i(TAG, "Unauthorized request to " + uri + " - no valid token and not from localhost");
                 Response unauthorized = new Response(
                         Response.Status.UNAUTHORIZED,

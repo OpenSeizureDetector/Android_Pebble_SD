@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Preferences XML shown by a settings page (used by preference_headers.xml). -->
+    <attr name="osd_pref_xml" format="reference" />
+</resources>
