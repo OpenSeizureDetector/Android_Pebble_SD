@@ -914,7 +914,7 @@
     <string name="time_minutes_ago">Time (minutes ago)</string>
     <string name="result_of_checks_adaptive_hr_alarm_standing">"\nResult of checks: Adaptive Hr Alarm Standing: "</string>
     <string name="average_hr_alarm_standing">"\nAverage Hr Alarm Standing: "</string>
-    <string name="d_model_s_active_accstdev_1f">%d model(s) active  |  AccStDev: %.1f%%</string>
+    <string name="d_model_s_active_accstdev_1f">%1$d model(s) active  |  AccStDev: %2$.1f%%</string>
     <string name="std">Std</string>
     <string name="ml">ML</string>
     <string name="time_hours_ago">Time (hours ago)</string>
