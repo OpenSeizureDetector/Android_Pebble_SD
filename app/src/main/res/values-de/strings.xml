@@ -921,7 +921,7 @@
     <string name="time_minutes_ago">Zeit (Minuten zuvor)</string>
     <string name="result_of_checks_adaptive_hr_alarm_standing">"\nPrüfergebnis: Adaptiver HF-Alarm im Stehen: "</string>
     <string name="average_hr_alarm_standing">"\nDurchschnittlicher HF-Alarm im Stehen: "</string>
-    <string name="d_model_s_active_accstdev_1f">%d Modell(e) aktiv  |  AccStDev: %.1f%%</string>
+    <string name="d_model_s_active_accstdev_1f">%1$d Modell(e) aktiv  |  AccStDev: %2$.1f%%</string>
     <string name="std">Standard</string>
     <string name="ml">KI</string>
     <string name="time_hours_ago">Zeit (Stunden zuvor)</string>
