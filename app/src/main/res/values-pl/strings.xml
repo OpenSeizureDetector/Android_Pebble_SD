@@ -858,7 +858,7 @@
     <string name="time_minutes_ago">Czas (min temu)</string>
     <string name="result_of_checks_adaptive_hr_alarm_standing">\"\nWynik: adaptacyjny alarm tętna na stojąco: \"</string>
     <string name="average_hr_alarm_standing">\"\nAlarm średniego tętna na stojąco: \"</string>
-    <string name="d_model_s_active_accstdev_1f">%d aktyw. mod. | AccStDev: %.1f%%</string>
+    <string name="d_model_s_active_accstdev_1f">%1$d aktyw. mod. | AccStDev: %2$.1f%%</string>
     <string name="std">Standard</string>
     <string name="ml">ML</string>
     <string name="time_hours_ago">Czas (godz. temu)</string>
