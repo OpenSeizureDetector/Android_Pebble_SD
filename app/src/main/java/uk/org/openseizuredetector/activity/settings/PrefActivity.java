@@ -701,8 +701,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 });
             }
 
-            String selectedDataSource = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataSource", "SET_FROM_XML");
-
             // Ensure the DataSource preference shows the current selection as its summary
             try {
                 ListPreference dsPref = findPreference("DataSource");
@@ -716,25 +714,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 }
             } catch (Exception ignored) {}
 
-            // Show Network DataSource configuration options if Network Datasource is selected.
-            if (selectedDataSource.equalsIgnoreCase("Network")) {
-                Log.d(TAG, "onCreatePreferences(): showing network datasource preferences");
-                // Add network datasource settings under a dedicated category within Data Source
-                PreferenceCategory netCategory = new PreferenceCategory(getPreferenceManager().getContext());
-                netCategory.setTitle(R.string.network_datasource_title);
-                getPreferenceScreen().addPreference(netCategory);
-
-                // Inflate network datasource preferences into a temporary PreferenceScreen
-                PreferenceScreen temp = getPreferenceManager().createPreferenceScreen(getContext());
-                getPreferenceManager().inflateFromResource(getContext(), R.xml.network_datasource_prefs, temp);
-
-                // Move each preference from the temporary screen into the category, removing parent first
-                while (temp.getPreferenceCount() > 0) {
-                    Preference p = temp.getPreference(0);
-                    temp.removePreference(p);
-                    netCategory.addPreference(p);
-                }
-            }
+            updateNetworkPreferences();
             // Ensure EditTextPreference summaries show the current value immediately and update automatically
             try {
                 EditTextPreference bleAddrPref = findPreference("BLE_Device_Addr");
@@ -753,37 +733,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     });
                 }
 
-                EditTextPreference serverIpPref = findPreference("ServerIP");
-                if (serverIpPref != null) {
-                    serverIpPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ServerIP", "SET_FROM_XML");
-                        return val;
-                    });
-                }
-
-                EditTextPreference updatePeriodPref = findPreference("DataUpdatePeriod");
-                if (updatePeriodPref != null) {
-                    updatePeriodPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataUpdatePeriod", "SET_FROM_XML");
-                        return val + " ms";
-                    });
-                }
-
-                EditTextPreference connectTimeoutPref = findPreference("ConnectTimeoutPeriod");
-                if (connectTimeoutPref != null) {
-                    connectTimeoutPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ConnectTimeoutPeriod", "SET_FROM_XML");
-                        return val + " ms";
-                    });
-                }
-
-                EditTextPreference readTimeoutPref = findPreference("ReadTimeoutPeriod");
-                if (readTimeoutPref != null) {
-                    readTimeoutPref.setSummaryProvider(preference -> {
-                        String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ReadTimeoutPeriod", "SET_FROM_XML");
-                        return val + " ms";
-                    });
-                }
             } catch (Exception ignored) {}
         }
 
@@ -803,10 +752,82 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
             if ("DataSource".equals(key)) {
                 updateBleButtonVisibility();
+                updateNetworkPreferences();
                 // Forward change to parent activity to trigger restart on exit
                 if (getActivity() instanceof PrefActivity) {
                     ((PrefActivity) getActivity()).notifyUiRestartNeeded();
                 }
+            }
+        }
+
+        private PreferenceCategory mNetCategory;
+
+        /**
+         * Show the network datasource settings when the Network datasource is selected, and hide them otherwise.
+         * Called on page creation and whenever the DataSource preference changes.
+         */
+        private void updateNetworkPreferences() {
+            PreferenceScreen screen = getPreferenceScreen();
+            if (screen == null) return;
+            String selectedDataSource = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataSource", "SET_FROM_XML");
+            boolean isNetwork = selectedDataSource.equalsIgnoreCase("Network");
+
+            if (!isNetwork) {
+                if (mNetCategory != null) {
+                    Log.d(TAG, "updateNetworkPreferences(): hiding network datasource preferences");
+                    screen.removePreference(mNetCategory);
+                    mNetCategory = null;
+                }
+                return;
+            }
+            if (mNetCategory != null) return;
+
+            Log.d(TAG, "updateNetworkPreferences(): showing network datasource preferences");
+            // Add network datasource settings under a dedicated category within Data Source
+            mNetCategory = new PreferenceCategory(getPreferenceManager().getContext());
+            mNetCategory.setTitle(R.string.network_datasource_title);
+            screen.addPreference(mNetCategory);
+
+            // Inflate network datasource preferences into a temporary PreferenceScreen, then move them into the category
+            PreferenceScreen temp = getPreferenceManager().createPreferenceScreen(getContext());
+            getPreferenceManager().inflateFromResource(getContext(), R.xml.network_datasource_prefs, temp);
+            while (temp.getPreferenceCount() > 0) {
+                Preference p = temp.getPreference(0);
+                temp.removePreference(p);
+                mNetCategory.addPreference(p);
+            }
+
+            // Summary providers must be attached to the newly inflated preferences each time they are shown
+            EditTextPreference serverIpPref = findPreference("ServerIP");
+            if (serverIpPref != null) {
+                serverIpPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ServerIP", "SET_FROM_XML");
+                    return val;
+                });
+            }
+
+            EditTextPreference updatePeriodPref = findPreference("DataUpdatePeriod");
+            if (updatePeriodPref != null) {
+                updatePeriodPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataUpdatePeriod", "SET_FROM_XML");
+                    return val + " ms";
+                });
+            }
+
+            EditTextPreference connectTimeoutPref = findPreference("ConnectTimeoutPeriod");
+            if (connectTimeoutPref != null) {
+                connectTimeoutPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ConnectTimeoutPeriod", "SET_FROM_XML");
+                    return val + " ms";
+                });
+            }
+
+            EditTextPreference readTimeoutPref = findPreference("ReadTimeoutPeriod");
+            if (readTimeoutPref != null) {
+                readTimeoutPref.setSummaryProvider(preference -> {
+                    String val = PreferenceManager.getDefaultSharedPreferences(getContext()).getString("ReadTimeoutPeriod", "SET_FROM_XML");
+                    return val + " ms";
+                });
             }
         }
 
