@@ -143,6 +143,7 @@ public class SdData implements Parcelable {
     public boolean watchAppRunning = false;
     public boolean serverOK = false;
 
+    public boolean mAlgFaultStanding = false;
     public boolean mHRAlarmStanding = false;
     public boolean mHRFaultStanding = false;
     public boolean mPhoneBatteryFaultStanding = false;  // true when phone battery is below the low-battery threshold

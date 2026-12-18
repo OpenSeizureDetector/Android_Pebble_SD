@@ -1346,6 +1346,7 @@ public class SdServer extends Service implements SdDataReceiver {
                 || sdData.alarmState == AlarmState.NETFAULT
                 || sdData.mHRFaultStanding
                 || sdData.mHrFrozenFaultStanding
+                || sdData.mAlgFaultStanding
                 || sdData.mPhoneBatteryFaultStanding);
         if (hasFault) {
             // Force fault state to override any alarm/warning state handling.
@@ -1355,7 +1356,13 @@ public class SdServer extends Service implements SdDataReceiver {
             sdData.fallAlarmStanding = false;
 
             String faultReason = "";
-            if (sdData.alarmState == AlarmState.FAULT) faultReason += "Data Source Fault. ";
+            if (sdData.alarmState == AlarmState.FAULT) {
+                if (sdData.mAlgFaultStanding) {
+                    faultReason += "Algorithm Fault";
+                } else {
+                    faultReason += "Data Source Fault. ";
+                }
+            }
             if (sdData.alarmState == AlarmState.NETFAULT) faultReason += "Network Fault. ";
             if (sdData.mHRFaultStanding) faultReason += getString(R.string.hr_fault);
             if (sdData.mHrFrozenFaultStanding) faultReason += getString(R.string.hr_frozen);
