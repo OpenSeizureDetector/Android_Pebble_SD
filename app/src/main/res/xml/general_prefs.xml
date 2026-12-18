@@ -81,4 +81,25 @@
         android:title="@string/app_version_title" />
 
 
+    <!-- Only shown on a phone that transmits data (not when the Data Source is "Network"),
+         see PrefActivity.GeneralPrefsFragment. -->
+    <PreferenceCategory
+        android:key="pair_category"
+        android:title="@string/pair_category_title">
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="RequirePairedDevices"
+            android:summary="@string/pair_require_summary"
+            android:title="@string/pair_require_title" />
+        <Preference
+            android:key="PairNewDevice"
+            android:persistent="false"
+            android:summary="@string/pair_add_pref_summary"
+            android:title="@string/pair_add_pref_title" />
+        <Preference
+            android:key="ManagePairedDevices"
+            android:persistent="false"
+            android:summary="@string/pair_manage_pref_summary"
+            android:title="@string/pair_manage_pref_title" />
+    </PreferenceCategory>
 </PreferenceScreen>
