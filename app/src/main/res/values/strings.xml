@@ -1071,4 +1071,5 @@
     <string name="motd_dismiss">Dismiss security notice</string>
     <string name="motd_pref_title">Show OSD messages</string>
     <string name="motd_pref_summary">About once a day, check osdapi.org.uk for information and security notices. The server can see your IP address and language, but nothing else is sent.</string>
+    <string name="news">News</string>
 </resources>

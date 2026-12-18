@@ -1,11 +1,12 @@
 	OpenSeizureDetector Android App - Change Log
 	============================================
-    V5.2
-    - Introduced customisable advanced mode display layout.
-    - Introduced a check of the PineTime firmware version to prompt for upgrade if necessary (Issue #348)
+    V5.2.1
     - Added the ability to search for another OSD device to simplify Network Datasource setup (Issue #366)
-    - Removed validation of networkd datasource ip address to allow hostnames to be used as well.
     - Added "Message of the day": an info or security icon in the system status box when the OSD server has an unread message (can be disabled in Settings).
+    - Introduced a check of the PineTime firmware version to prompt for upgrade if necessary (Issue #348)
+    - Introduced customisable advanced mode display layout.
+    - Removed validation of network datasource ip address to allow hostnames to be used as well.
+    - If the user does not select any valid algorithms, the system enters a fault state to warn the user (Issue #379)
     V5.1.5
     - Added additional string translations.
     - Fixed issue with PineTime (BLE2) data source not always shuttindg down cleanly.

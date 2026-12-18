@@ -81,6 +81,10 @@
             app:showAsAction="never|withText"
             android:title="@string/troubleshooting" />
         <item
+            android:id="@+id/action_news"
+            app:showAsAction="never|withText"
+            android:title="@string/news" />
+        <item
             android:id="@+id/action_about"
             app:showAsAction="never|withText"
             android:title="@string/about" />

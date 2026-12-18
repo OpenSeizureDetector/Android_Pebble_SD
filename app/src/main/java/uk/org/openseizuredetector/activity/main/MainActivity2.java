@@ -539,7 +539,7 @@ public class MainActivity2 extends AppCompatActivity {
         } else if (itemId == R.id.action_troubleshooting) {
             Log.i(TAG, "action_troubleshooting");
             try {
-                String url = "https://www.openseizuredetector.org.uk/?page_id=2235";
+                String url = "https://www.openseizuredetector.org.uk/static/osd_pages/pages-user/troubleshooting.html";
                 Intent i = new Intent(Intent.ACTION_VIEW);
                 i.setData(Uri.parse(url));
                 i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -547,6 +547,19 @@ public class MainActivity2 extends AppCompatActivity {
             } catch (Exception ex) {
                 Log.v(TAG, "exception displaying troubleshooting " + ex.toString());
                 mUtil.showToast("ERROR Displaying Troubleshooting Tips");
+            }
+            return true;
+        } else if (itemId == R.id.action_news) {
+            Log.i(TAG, "action_news");
+            try {
+                String url = "https://www.openseizuredetector.org.uk/static/osd_pages/news.html";
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setData(Uri.parse(url));
+                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ex) {
+                Log.v(TAG, "exception displaying news " + ex.toString());
+                mUtil.showToast("ERROR Displaying News");
             }
             return true;
         } else if (itemId == R.id.action_about) {
