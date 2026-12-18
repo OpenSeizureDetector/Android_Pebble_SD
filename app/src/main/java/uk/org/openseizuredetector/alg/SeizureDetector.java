@@ -272,6 +272,18 @@ public class SeizureDetector {
             }
         }
 
+        // Catch the case where we have ended up with no active algorithms - without this check, status would always be OK.
+        if (algorithmResults.size() == 0) {
+            Log.w(TAG, "processData() - No algorithm results available - are all algorithms disabled?  Entering FAULT state.");
+            alarmState = AlarmState.FAULT;
+            sdData.mAlgFaultStanding = true;
+            sdData.faultCause = "No Active Algorithms";
+            sdData.alarmCause = "No Active Algorithms";
+            return alarmState;
+        } else {
+            sdData.mAlgFaultStanding = false;
+        }
+
         // -----------------------------------------------------------------------
         // Fall alarm override: if the fall algorithm fired an alarm, bypass the
         // voting result and the warning/alarm time-accumulation state machine and

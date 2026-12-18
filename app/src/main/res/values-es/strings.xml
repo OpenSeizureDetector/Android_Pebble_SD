@@ -850,7 +850,7 @@ o envía un correo a graham@openseizuredetector.org.uk\n\nApp Android y app de r
     <string name="time_minutes_ago">Tiempo (min antes)</string>
     <string name="result_of_checks_adaptive_hr_alarm_standing">\"\nResultado: alarma FC adaptativa de pie: \"</string>
     <string name="average_hr_alarm_standing">\"\nAlarma FC media de pie: \"</string>
-    <string name="d_model_s_active_accstdev_1f">%d mod. activo(s) | AccStDev: %.1f%%</string>
+    <string name="d_model_s_active_accstdev_1f">%1$d mod. activo(s) | AccStDev: %2$.1f%%</string>
     <string name="std">Estándar</string>
     <string name="ml">IA</string>
     <string name="time_hours_ago">Tiempo (h antes)</string>
@@ -992,4 +992,15 @@ o envía un correo a graham@openseizuredetector.org.uk\n\nApp Android y app de r
     <string name="local_network_open_settings">Abrir ajustes</string>
     <string name="local_network_not_now">Ahora no</string>
     <string name="local_network_permission_warning">Esperando autorización para acceder a la red local…</string>
+    <!-- Message of the day -->
+    <string name="motd_info_desc">Información disponible. Toca para leerla.</string>
+    <string name="motd_security_desc">Aviso de seguridad disponible. Toca para leerlo.</string>
+    <string name="motd_dialog_title">Mensajes</string>
+    <string name="motd_title_info">Información</string>
+    <string name="motd_title_security">Aviso de seguridad</string>
+    <string name="motd_more">Más…</string>
+    <string name="motd_close">Cerrar</string>
+    <string name="motd_dismiss">Ocultar aviso de seguridad</string>
+    <string name="motd_pref_title">Mostrar mensajes OSD</string>
+    <string name="motd_pref_summary">Aproximadamente una vez al día, se consulta osdapi.org.uk para comprobar si hay información y avisos de seguridad disponibles. El servidor puede detectar la dirección IP y el idioma, pero no se transmite ningún otro dato.</string>
 </resources>

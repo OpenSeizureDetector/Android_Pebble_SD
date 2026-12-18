@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "messages": [
+    {
+      "id": 1,
+      "type": "info",
+      "title": "Bienvenue dans le message du jour",
+      "text": "De temps en temps, l'équipe OpenSeizureDetector peut publier ici de courts avis. Vous pouvez désactiver cette fonction dans les paramètres.",
+      "url": "https://www.openseizuredetector.org.uk/",
+      "expires": "2027-12-31"
+    },
+    {
+      "id": 2,
+      "type": "security",
+      "title": "Exemple d'avis de sécurité",
+      "text": "Ceci est un exemple. Les avis de sécurité restent visibles jusqu'à ce que vous les ignoriez, ou que l'application soit mise à jour au-delà des versions concernées.",
+      "minVersionCode": 200,
+      "maxVersionCode": 232
+    }
+  ]
+}

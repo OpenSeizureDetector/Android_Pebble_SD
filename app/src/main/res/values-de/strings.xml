@@ -921,7 +921,7 @@
     <string name="time_minutes_ago">Zeit (Minuten zuvor)</string>
     <string name="result_of_checks_adaptive_hr_alarm_standing">"\nPrüfergebnis: Adaptiver HF-Alarm im Stehen: "</string>
     <string name="average_hr_alarm_standing">"\nDurchschnittlicher HF-Alarm im Stehen: "</string>
-    <string name="d_model_s_active_accstdev_1f">%d Modell(e) aktiv  |  AccStDev: %.1f%%</string>
+    <string name="d_model_s_active_accstdev_1f">%1$d Modell(e) aktiv  |  AccStDev: %2$.1f%%</string>
     <string name="std">Standard</string>
     <string name="ml">KI</string>
     <string name="time_hours_ago">Zeit (Stunden zuvor)</string>
@@ -1063,4 +1063,15 @@
     <string name="local_network_open_settings">Einstellungen öffnen</string>
     <string name="local_network_not_now">Jetzt nicht</string>
     <string name="local_network_permission_warning">Warte auf die Berechtigung für den Zugriff auf das lokale Netzwerk…</string>
+    <!-- Message of the day -->
+    <string name="motd_info_desc">Information verfügbar. Zum Lesen antippen.</string>
+    <string name="motd_security_desc">Sicherheitshinweis verfügbar. Zum Lesen antippen.</string>
+    <string name="motd_dialog_title">Mitteilungen</string>
+    <string name="motd_title_info">Information</string>
+    <string name="motd_title_security">Sicherheitshinweis</string>
+    <string name="motd_more">Mehr…</string>
+    <string name="motd_close">Schliessen</string>
+    <string name="motd_dismiss">Sicherheitshinweis ausblenden</string>
+    <string name="motd_pref_title">OSD-Mitteilungen anzeigen</string>
+    <string name="motd_pref_summary">Etwa einmal täglich wird osdapi.org.uk auf Informationen und Sicherheitshinweise überprüft. Der Server kann IP-Adresse und Sprache erkennen, aber es werden keine weiteren Daten übermittelt.</string>
 </resources>
