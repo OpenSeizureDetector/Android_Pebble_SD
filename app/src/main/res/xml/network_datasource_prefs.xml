@@ -5,6 +5,10 @@
         android:persistent="false"
         android:summary="@string/discovery_pref_summary"
         android:title="@string/discovery_pref_title" />
+    <uk.org.openseizuredetector.pairing.PairWithServerPreference
+        android:key="PairWithServer"
+        android:persistent="false"
+        android:title="@string/pair_with_server_title" />
     <EditTextPreference
         android:defaultValue="192.168.0.3"
         android:key="ServerIP"

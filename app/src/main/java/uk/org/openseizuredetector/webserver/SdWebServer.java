@@ -11,6 +11,9 @@ import android.content.res.AssetManager;
 import android.os.Handler;
 import android.os.Looper;
 import uk.org.openseizuredetector.data.logging.Log;
+import uk.org.openseizuredetector.pairing.PairedDeviceStore;
+import uk.org.openseizuredetector.pairing.RequestVerifier;
+import androidx.preference.PreferenceManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -57,19 +60,61 @@ public class SdWebServer extends NanoHTTPD {
     }
 
 
-    /**
-     * check whether the provided token string is a valid token for the web server.
-     * @param token the token string to check
-     * @return true if the token is valid, false otherwise
-     * @FIXME: this is a temporary method until we implement proper authentication
-     */
-    private boolean isValidToken(String token) {
-        Log.w(TAG, "isValidToken() token=" + token + " returning true because authentication is disabled");
-        return true;
+    /** Preference key: when true, only paired devices (see PairedDeviceStore) may connect. */
+    public static final String PREF_REQUIRE_PAIRED_DEVICES = "RequirePairedDevices";
+
+    private RequestVerifier mVerifier = null;
+
+    private boolean isPairedDeviceSecurityOn() {
+        return PreferenceManager.getDefaultSharedPreferences(mContext)
+                .getBoolean(PREF_REQUIRE_PAIRED_DEVICES, false);
     }
 
+    private synchronized RequestVerifier getVerifier() {
+        if (mVerifier == null) {
+            mVerifier = new RequestVerifier(PairedDeviceStore.getInstance(mContext),
+                    RequestVerifier.DEFAULT_WINDOW_SECONDS, System::currentTimeMillis);
+        }
+        return mVerifier;
+    }
+
+    /**
+     * Check that a request comes from a paired device.
+     * @return null if the request is allowed, or the response to send if it is not.
+     */
+    private Response checkPairedDevice(Method method, String path, String query, String token) {
+        // The signature does not cover a request body, so only GET is accepted from paired devices.
+        if (method != Method.GET) {
+            Log.i(TAG, "checkPairedDevice(): " + method + " " + path + " refused while paired-device security is on");
+            return new Response(Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT,
+                    "Only GET requests are accepted while paired-device security is on");
+        }
+        RequestVerifier.Verdict verdict = getVerifier().verify(method.toString(), path, query, token);
+        if (!verdict.ok()) {
+            Log.i(TAG, "checkPairedDevice(): request refused - " + verdict.result);
+            Response unauthorized = new Response(Response.Status.UNAUTHORIZED,
+                    NanoHTTPD.MIME_PLAINTEXT, "Unauthorized");
+            unauthorized.addHeader("WWW-Authenticate", "Bearer");
+            return unauthorized;
+        }
+        PairedDeviceStore.getInstance(mContext).markUsed(verdict.deviceId);
+        return null;
+    }
+
+    /**
+     * Adds the server's clock to every response, so that a paired phone whose own clock is wrong
+     * can still sign its requests correctly.
+     */
     @Override
     public Response serve(IHTTPSession session) {
+        Response res = serveInternal(session);
+        if (res != null) {
+            res.addHeader("X-OSD-Time", Long.toString(System.currentTimeMillis() / 1000));
+        }
+        return res;
+    }
+
+    private Response serveInternal(IHTTPSession session) {
         String uri;
         Method method;
         Map<String, String> header;
@@ -132,18 +177,12 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        // Reject the request as unauthorized if the token is invalid and the request is not from localhost
-        if ((token == null || token.isEmpty() || !isValidToken(token)) && !isLocalhostRequest) {
-            Log.i(TAG, "Unauthorized request - token is null or invalid and not from localhost");
-            Response unauthorized = new Response(
-                    Response.Status.UNAUTHORIZED,
-                    NanoHTTPD.MIME_PLAINTEXT,
-                    "Unauthorized"
-            );
-            unauthorized.addHeader("WWW-Authenticate", "Bearer");
-            return unauthorized;
-        } else {
-            Log.v(TAG, "Authorized request - token is valid or from localhost");
+        // If the user has turned on "Require paired devices", only phones that were paired by
+        // scanning this phone's QR code may connect (localhost is always allowed).
+        if (!isLocalhostRequest && isPairedDeviceSecurityOn()) {
+            Response denied = checkPairedDevice(method, uri, session.getQueryParameterString(), token);
+            if (denied != null) return denied;
+            Log.v(TAG, "Authorized request from paired device");
         }
 
         if (uri.equals("/")) uri = "/index.html";

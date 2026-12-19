@@ -29,6 +29,8 @@ import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.alg.MlModelManager;
 import uk.org.openseizuredetector.alg.MlAutoConfigurator;
 import uk.org.openseizuredetector.utils.OsdUtil;
+import uk.org.openseizuredetector.pairing.PairDeviceDialog;
+import uk.org.openseizuredetector.pairing.PairedDevicesDialog;
 import uk.org.openseizuredetector.utils.SettingsUtil;
 import uk.org.openseizuredetector.utils.PreferenceUtils;
 import androidx.appcompat.app.AlertDialog;
@@ -648,6 +650,54 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         SectionOrderDialog.show(requireContext());
                         return true;
                     }
+                });
+            }
+
+            setupPairingPreferences();
+        }
+
+        /**
+         * "Secure access": pair other phones with this one, and optionally refuse unpaired ones.
+         * Not shown when this phone is itself a Network data source, because it does not run
+         * the web server in that case.
+         */
+        private void setupPairingPreferences() {
+            PreferenceCategory category = findPreference("pair_category");
+            if (category == null) return;
+            String dataSource = PreferenceManager.getDefaultSharedPreferences(requireContext())
+                    .getString("DataSource", "SET_FROM_XML");
+            if ("Network".equals(dataSource)) {
+                category.setVisible(false);
+                return;
+            }
+
+            Preference add = findPreference("PairNewDevice");
+            if (add != null) {
+                add.setOnPreferenceClickListener(p -> {
+                    PairDeviceDialog.show(requireContext());
+                    return true;
+                });
+            }
+            Preference manage = findPreference("ManagePairedDevices");
+            if (manage != null) {
+                manage.setOnPreferenceClickListener(p -> {
+                    PairedDevicesDialog.show(requireContext());
+                    return true;
+                });
+            }
+            final TwoStatePreference require = findPreference("RequirePairedDevices");
+            if (require != null) {
+                require.setOnPreferenceChangeListener((p, newValue) -> {
+                    if (!Boolean.TRUE.equals(newValue)) return true;
+                    // Turning it on locks out unpaired phones, browsers and watches: confirm first.
+                    new AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.pair_require_confirm_title)
+                            .setMessage(R.string.pair_require_confirm_message)
+                            .setPositiveButton(R.string.pair_require_confirm_ok,
+                                    (d, w) -> require.setChecked(true))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                    return false;   // only set once the user has confirmed
                 });
             }
         }
