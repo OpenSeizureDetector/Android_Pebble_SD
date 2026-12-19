@@ -132,8 +132,10 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
+        /*  Code accidentally included in V5.2.1 that caused the network datasource to reject requests as unauthorised.
+            This code has been removed in V5.2.2 to fix the issue.
         // Reject the request as unauthorized if the token is invalid and the request is not from localhost
-        if ((token == null || token.isEmpty() || !isValidToken(token)) && !isLocalhostRequest) {
+        if (!isValidToken(token) && !isLocalhostRequest) {
             Log.i(TAG, "Unauthorized request - token is null or invalid and not from localhost");
             Response unauthorized = new Response(
                     Response.Status.UNAUTHORIZED,
@@ -145,6 +147,8 @@ public class SdWebServer extends NanoHTTPD {
         } else {
             Log.v(TAG, "Authorized request - token is valid or from localhost");
         }
+
+         */
 
         if (uri.equals("/")) uri = "/index.html";
         switch (uri) {

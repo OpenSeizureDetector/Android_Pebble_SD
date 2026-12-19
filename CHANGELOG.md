@@ -1,5 +1,7 @@
 	OpenSeizureDetector Android App - Change Log
 	============================================
+    V5.2.2
+    - Fixed issue with network datasource rejecting requests as unauthorised (only affected V5.2.1)
     V5.2.1
     - Added the ability to search for another OSD device to simplify Network Datasource setup (Issue #366)
     - Added "Message of the day": an info or security icon in the system status box when the OSD server has an unread message (can be disabled in Settings).
