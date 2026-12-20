@@ -126,7 +126,7 @@ public class PinEntryDialog extends AppCompatDialogFragment {
         mStatusText.setText("Authenticating...");
         mStatusText.setTextColor(requireContext().getColor(android.R.color.holo_blue_light));
         
-        Log.i(TAG, "Attempting authentication with PIN: " + pin + " to server: " + mServerIp);
+        Log.i(TAG, "Attempting authentication to server: " + mServerIp);
         
         NetworkAuthenticationHelper.authenticateWithPin(
             requireContext(),

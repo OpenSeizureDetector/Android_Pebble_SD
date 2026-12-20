@@ -1061,7 +1061,6 @@
     <string name="local_network_open_settings">Open settings</string>
     <string name="local_network_not_now">Not now</string>
     <string name="local_network_permission_warning">Waiting for local network permission…</string>
-    <string name="qr_code_desc">QR code for authentication</string>
     <string name="dismiss_button">Dismiss</string>
     <string name="connect_to_remote">Connect (PIN for Remote Access)</string>
     <string name="error_starting_connect_activity">Error starting Connect activity</string>

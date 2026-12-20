@@ -45,6 +45,7 @@ public class SdWebServer extends NanoHTTPD {
     private Handler mHandler;
     private OsdUtil mUtil;
     private ConnectSessionManager mConnectSessionManager = new ConnectSessionManager();
+    private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
 
     public SdWebServer(Context context, SdData sdData, SdServer sdServer) {
         // Set the port to listen on (8080)
@@ -539,15 +540,11 @@ public class SdWebServer extends NanoHTTPD {
                 Log.v(TAG, "handleAuthConnectPost() - parseBody completed, files keys: " + files.keySet().toString());
                 
                 // Check all keys in files map
-                for (String key : files.keySet()) {
-                    String value = files.get(key);
-                    Log.v(TAG, "handleAuthConnectPost() - File key: " + key + " = " + (value != null ? value.substring(0, Math.min(value.length(), 50)) : "null"));
-                }
-                
-                // Get body from postData (works for both form data and raw JSON)
+                // Get body from postData (works for both form data and raw JSON).
+                // The body contains the PIN, so it is not logged.
                 body = files.get("postData");
                 if (body != null) {
-                    Log.v(TAG, "handleAuthConnectPost() - Got body from postData: " + body);
+                    Log.v(TAG, "handleAuthConnectPost() - Got body from postData");
                 } else {
                     Log.w(TAG, "handleAuthConnectPost() - No postData in files map");
                 }
@@ -558,17 +555,10 @@ public class SdWebServer extends NanoHTTPD {
 
             // Parse the body as JSON
             if (body != null && !body.isEmpty()) {
-                Log.v(TAG, "handleAuthConnectPost() - Parsing body as JSON: " + body);
                 try {
                     JSONObject json = new JSONObject(body);
-                    Log.v(TAG, "handleAuthConnectPost() - JSON parsed successfully, keys: " + json.names().toString());
-                    
                     pin = json.optString("pin", null);
                     Log.v(TAG, "handleAuthConnectPost() - Extracted PIN: " + (pin != null ? "found" : "null"));
-                    
-                    if (pin != null) {
-                        Log.v(TAG, "handleAuthConnectPost() - PIN value: " + pin);
-                    }
                 } catch (Exception e) {
                     Log.e(TAG, "handleAuthConnectPost() - JSON parsing failed: " + e.toString());
                     throw e;
@@ -583,7 +573,7 @@ public class SdWebServer extends NanoHTTPD {
                     "{\"status\": \"error\", \"message\": \"Invalid JSON in request body\"}");
         }
 
-        Log.v(TAG, "handleAuthConnectPost() - Final PIN check: pin=" + pin + ", isEmpty=" + (pin != null ? pin.isEmpty() : "N/A"));
+        Log.v(TAG, "handleAuthConnectPost() - PIN present: " + (pin != null && !pin.isEmpty()));
         
         if (pin == null || pin.isEmpty()) {
             Log.w(TAG, "handleAuthConnectPost() - PIN is null or empty, returning error");
@@ -667,10 +657,11 @@ public class SdWebServer extends NanoHTTPD {
      * Generate a random bearer token (128 bits = 32 hex characters).
      */
     private String generateBearerToken() {
-        java.util.Random random = new java.util.Random();
+        byte[] bytes = new byte[16];
+        SECURE_RANDOM.nextBytes(bytes);
         StringBuilder sb = new StringBuilder(32);
-        for (int i = 0; i < 32; i++) {
-            sb.append(String.format("%x", random.nextInt(16)));
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b));
         }
         return sb.toString();
     }

@@ -2,6 +2,7 @@ package uk.org.openseizuredetector.webserver;
 
 import uk.org.openseizuredetector.data.logging.Log;
 
+import java.security.SecureRandom;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -19,6 +20,7 @@ public class ConnectSessionManager {
     private static final long SESSION_TIMEOUT_MS = 60000;      // 60 seconds
     private static final long LOCKOUT_DURATION_MS = 300000;    // 5 minutes
     private static final int MAX_ATTEMPTS = 5;
+    private static final SecureRandom RANDOM = new SecureRandom();
     
     private String activePin;
     private long expiresAt;
@@ -39,7 +41,7 @@ public class ConnectSessionManager {
             expiresAt = createdAt + SESSION_TIMEOUT_MS;
             isActive = true;
             failedAttempts.clear();
-            Log.i(TAG, "New session started, PIN: " + activePin + ", expires in 60s");
+            Log.i(TAG, "New session started, expires in 60s");
         }
     }
     
@@ -140,7 +142,7 @@ public class ConnectSessionManager {
      * Range: 100000-999999
      */
     private String generatePin() {
-        int pinNum = new java.util.Random().nextInt(900000) + 100000;
+        int pinNum = RANDOM.nextInt(900000) + 100000;
         return String.valueOf(pinNum);
     }
 }

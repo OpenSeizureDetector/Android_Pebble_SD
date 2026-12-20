@@ -1,13 +1,9 @@
 package uk.org.openseizuredetector.activity.main;
 
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
-import android.graphics.Color;
-import android.os.Build;
 import android.os.CountDownTimer;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
@@ -27,16 +23,15 @@ import java.net.URL;
 import org.json.JSONObject;
 
 /**
- * ConnectActivity displays a PIN and QR code for remote device pairing.
+ * ConnectActivity displays a PIN for remote device pairing.
  * 
  * This activity is shown when the user clicks the "Connect" button to initiate
- * a new pairing session. The PIN and QR code are displayed for 60 seconds, after
+ * a new pairing session. The PIN is displayed for 60 seconds, after
  * which the session expires.
  */
 public class ConnectActivity extends AppCompatActivity {
     private String TAG = "ConnectActivity";
     private TextView pinTextView;
-    private ImageView qrImageView;
     private TextView timerTextView;
     private CountDownTimer countDownTimer;
     private CountDownTimer pollTimer;
@@ -53,7 +48,6 @@ public class ConnectActivity extends AppCompatActivity {
         mUtil = new OsdUtil(getApplicationContext(), mHandler);
 
         pinTextView = findViewById(R.id.pin_display);
-        qrImageView = findViewById(R.id.qr_code);
         timerTextView = findViewById(R.id.timer);
 
         findViewById(R.id.dismiss_button).setOnClickListener(v -> dismiss());
@@ -82,7 +76,7 @@ public class ConnectActivity extends AppCompatActivity {
                     JSONObject json = new JSONObject(response);
                     currentPin = json.getString("pin");
 
-                    mHandler.post(this::displayPinAndQR);
+                    mHandler.post(this::displayPin);
                     mHandler.post(this::startTimer);
                 } else {
                     Log.e(TAG, "Failed to create session: " + responseCode);
@@ -97,62 +91,10 @@ public class ConnectActivity extends AppCompatActivity {
     }
     
     /**
-     * Generate a host token so the host device doesn't need to authenticate.
-     * This is different from the remote device token - it's just stored locally.
+     * Display the PIN for the remote device to type in.
      */
-    /**
-     * Display the PIN and generate/display the QR code.
-     */
-    private void displayPinAndQR() {
+    private void displayPin() {
         pinTextView.setText(currentPin);
-
-        // Generate and display QR code
-        try {
-            Bitmap qrBitmap = generateQRCode(currentPin, 200, 200);
-            if (qrBitmap != null) {
-                qrImageView.setImageBitmap(qrBitmap);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error generating QR code: " + e.toString());
-        }
-    }
-
-    /**
-     * Generate a QR code bitmap from the PIN string.
-     * Uses a simple local algorithm to generate the QR code.
-     */
-    private Bitmap generateQRCode(String text, int width, int height) {
-        try {
-            // Use Google's QR code API as a fallback
-            // For production, consider using a proper QR code library like ZXing
-            Log.v(TAG, "QR code generation would use library in production");
-            
-            // For now, create a simple visual indicator
-            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565);
-            
-            // Fill with white
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    bitmap.setPixel(x, y, Color.WHITE);
-                }
-            }
-            
-            // Add some black border and pattern to indicate QR code
-            for (int x = 0; x < width; x++) {
-                bitmap.setPixel(x, 0, Color.BLACK);
-                bitmap.setPixel(x, height - 1, Color.BLACK);
-            }
-            for (int y = 0; y < height; y++) {
-                bitmap.setPixel(0, y, Color.BLACK);
-                bitmap.setPixel(width - 1, y, Color.BLACK);
-            }
-            
-            Log.d(TAG, "QR code bitmap created: " + width + "x" + height);
-            return bitmap;
-        } catch (Exception e) {
-            Log.e(TAG, "Error creating QR code bitmap: " + e.toString());
-            return null;
-        }
     }
 
     /**

@@ -98,8 +98,7 @@ Two requests are refused even when they would otherwise be allowed:
 
 These are current behaviour that the tests should document rather than assume is correct.
 
-- PINs are written to the log file. Tokens are not (T-5).
-- The PIN and the tokens are generated with `java.util.Random`, which is not a cryptographically secure generator.
+- Tokens are never written to the log (T-5). PINs are not logged.
 - Any app on the host device can reach the server without a token, because local requests are exempt (R-2).
 - The Network Data Source does not handle a 401 response. It shows an error instead of asking the user to pair again.
 - Paired devices are identified only by their IP address. A device that changes address appears as a new entry.
