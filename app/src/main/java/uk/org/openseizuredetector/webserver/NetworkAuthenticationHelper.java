@@ -1,9 +1,9 @@
 package uk.org.openseizuredetector.webserver;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-import androidx.preference.PreferenceManager;
-import uk.org.openseizuredetector.data.logging.Log;
+import android.os.Build;
+
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -11,170 +11,122 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-import org.json.JSONObject;
+import uk.org.openseizuredetector.data.logging.Log;
+import uk.org.openseizuredetector.pairing.ClientCredentialStore;
+import uk.org.openseizuredetector.pairing.RequestSigner;
 
 /**
- * Helper class for Network Data Source authentication.
- * 
- * Handles PIN-based authentication for remote Network Data Source connections.
- * Provides methods to:
- * - Check if authentication is needed (no token stored)
- * - Authenticate using a PIN
- * - Store the resulting bearer token
+ * Network Data Source: pairing by PIN.
+ *
+ * The PIN is typed in from the host's Connect screen.  The host then gives this phone a device
+ * credential (id and key), which is the same credential QR-code pairing gives, and it is stored
+ * in {@link ClientCredentialStore}.  After that the two methods are indistinguishable.
  */
 public class NetworkAuthenticationHelper {
     private static final String TAG = "NetworkAuthHelper";
-    // Token issued by a host web server for the Network Data Source. Kept separate from
-    // the remote API login token ("webApiAuthToken"), which is unrelated.
-    private static final String PREF_AUTH_TOKEN = "networkDataSourceAuthToken";
-    
+    private static final int WEB_SERVER_PORT = 8080;
+
     /**
-     * Check if a Network Data Source needs authentication (no token stored).
-     * 
-     * @param context Android context
-     * @return true if no token is stored and authentication is needed
+     * @return true if this phone has no credential for the host yet
      */
     public static boolean needsAuthentication(Context context) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        String token = prefs.getString(PREF_AUTH_TOKEN, null);
-        boolean needs = token == null || token.isEmpty();
+        boolean needs = !ClientCredentialStore.getInstance(context).hasCredential();
         Log.i(TAG, "needsAuthentication() - returns " + needs);
         return needs;
     }
-    
+
     /**
-     * Authenticate with the host device using a PIN.
-     * 
-     * @param context Android context
-     * @param serverIp IP address of the host device
-     * @param pin The 6-digit PIN from the host device
-     * @param callback Called with result (token or null on failure)
+     * Pair with the host using a PIN.
+     *
+     * @param callback called with the new device id on success, or null on failure
      */
-    public static void authenticateWithPin(Context context, String serverIp, String pin, 
-                                          AuthenticationCallback callback) {
+    public static void authenticateWithPin(Context context, String serverIp, String pin,
+                                           AuthenticationCallback callback) {
         if (serverIp == null || serverIp.isEmpty()) {
             Log.e(TAG, "authenticateWithPin() - serverIp is null or empty");
             callback.onAuthenticationResult(null);
             return;
         }
-        
-        if (pin == null || pin.isEmpty() || pin.length() != 6) {
+
+        if (pin == null || pin.length() != 6) {
             Log.e(TAG, "authenticateWithPin() - PIN is invalid");
             callback.onAuthenticationResult(null);
             return;
         }
-        
-        // Perform authentication in background thread
+
         new Thread(() -> {
+            HttpURLConnection conn = null;
             try {
-                String url = "http://" + serverIp + ":8080/auth/connect";
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                String url = "http://" + serverIp + ":" + WEB_SERVER_PORT + "/auth/connect";
+                conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setConnectTimeout(5000);
                 conn.setReadTimeout(5000);
-                
-                // Send PIN
+                conn.setDoOutput(true);
+
                 JSONObject requestBody = new JSONObject();
                 requestBody.put("pin", pin);
+                requestBody.put("client", "device");
+                requestBody.put("name", Build.MODEL == null ? "" : Build.MODEL);
                 byte[] body = requestBody.toString().getBytes("UTF-8");
-                
                 conn.getOutputStream().write(body);
                 conn.getOutputStream().close();
-                
+
                 int responseCode = conn.getResponseCode();
                 Log.i(TAG, "authenticateWithPin() - response code: " + responseCode);
-                
+
                 if (responseCode == 200) {
-                    InputStream is = conn.getInputStream();
-                    String response = readStream(is);
+                    String response = readStream(conn.getInputStream());
                     JSONObject json = new JSONObject(response);
-                    String token = json.optString("token", null);
-                    
-                    if (token != null && !token.isEmpty()) {
-                        // Store token for future use
-                        storeAuthToken(context, token);
+                    String id = json.optString("id", "");
+                    String keyText = json.optString("key", "");
+                    if (!id.isEmpty() && !keyText.isEmpty()) {
+                        ClientCredentialStore.getInstance(context).saveCredential(
+                                serverIp, id, RequestSigner.unb64(keyText), "");
                         Log.i(TAG, "authenticateWithPin() - authentication successful");
-                        callback.onAuthenticationResult(token);
+                        callback.onAuthenticationResult(id);
                     } else {
-                        Log.e(TAG, "authenticateWithPin() - no token in response");
+                        Log.e(TAG, "authenticateWithPin() - no credential in response");
                         callback.onAuthenticationResult(null);
                     }
                 } else {
-                    InputStream is = conn.getErrorStream();
-                    if (is != null) {
-                        String errorResponse = readStream(is);
-                        Log.e(TAG, "authenticateWithPin() - error response: " + errorResponse);
-                    }
                     callback.onAuthenticationResult(null);
                 }
-                conn.disconnect();
             } catch (Exception e) {
                 Log.e(TAG, "authenticateWithPin() - exception: " + e.toString());
                 callback.onAuthenticationResult(null);
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         }).start();
     }
-    
+
     /**
-     * Store the authentication token in SharedPreferences.
-     * 
-     * @param context Android context
-     * @param token The bearer token to store
+     * Ask the host for /data without any credential.  Used during onboarding, so that a host
+     * which does not require authentication does not force the user to enter a PIN.
+     *
+     * Must not be called on the main thread.
+     *
+     * @return the HTTP status code, or -1 if the host could not be reached
      */
-    public static void storeAuthToken(Context context, String token) {
+    public static int probeWithoutCredential(String serverIp) {
+        HttpURLConnection conn = null;
         try {
-            if (context == null) {
-                Log.e(TAG, "storeAuthToken() - ERROR: context is null!");
-                return;
-            }
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-            if (prefs == null) {
-                Log.e(TAG, "storeAuthToken() - ERROR: SharedPreferences is null!");
-                return;
-            }
-            prefs.edit().putString(PREF_AUTH_TOKEN, token).apply();
-            Log.i(TAG, "storeAuthToken() - token stored");
+            URL url = new URL("http://" + serverIp + ":" + WEB_SERVER_PORT + "/data");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            return conn.getResponseCode();
         } catch (Exception e) {
-            Log.e(TAG, "storeAuthToken() - error storing token: " + e.toString());
-            e.printStackTrace();
+            Log.e(TAG, "probeWithoutCredential() - " + e.toString());
+            return -1;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
-    
-    /**
-     * Get the stored authentication token.
-     * 
-     * @param context Android context
-     * @return the stored token, or null if not set
-     */
-    public static String getAuthToken(Context context) {
-        try {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-            return prefs.getString(PREF_AUTH_TOKEN, null);
-        } catch (Exception e) {
-            Log.e(TAG, "getAuthToken() - error retrieving token: " + e.toString());
-            return null;
-        }
-    }
-    
-    /**
-     * Clear the stored authentication token (for logout/reset).
-     * 
-     * @param context Android context
-     */
-    public static void clearAuthToken(Context context) {
-        try {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-            prefs.edit().remove(PREF_AUTH_TOKEN).apply();
-            Log.i(TAG, "clearAuthToken() - token cleared");
-        } catch (Exception e) {
-            Log.e(TAG, "clearAuthToken() - error clearing token: " + e.toString());
-        }
-    }
-    
-    /**
-     * Read an InputStream into a String.
-     */
+
     private static String readStream(InputStream is) throws Exception {
         BufferedReader reader = new BufferedReader(new InputStreamReader(is));
         StringBuilder sb = new StringBuilder();
@@ -184,16 +136,14 @@ public class NetworkAuthenticationHelper {
         }
         return sb.toString();
     }
-    
+
     /**
      * Callback interface for authentication results.
      */
     public interface AuthenticationCallback {
         /**
-         * Called when authentication completes.
-         * 
-         * @param token The bearer token (or null if authentication failed)
+         * @param deviceId the id of the new credential, or null if authentication failed
          */
-        void onAuthenticationResult(String token);
+        void onAuthenticationResult(String deviceId);
     }
 }

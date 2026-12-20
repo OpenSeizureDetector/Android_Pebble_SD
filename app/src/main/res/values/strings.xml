@@ -1068,21 +1068,7 @@
     <string name="require_authentication_summary">Require Authentication for Remote Access (Network Datasource and web interface)</string>
     <string name="remote_access_category">Remote Access</string>
     <string name="remote_access_summary">Require authentication, disable access and manage paired devices</string>
-    <string name="remote_access_disabled_title">Disable Remote Access</string>
-    <string name="remote_access_disabled_summary">Block connections from other devices to the web server. This device is not affected.</string>
     <string name="remote_connect_summary">Show a PIN to pair a remote device</string>
-    <string name="remote_devices_title">Paired Remote Devices</string>
-    <string name="remote_devices_summary">View paired devices and log them out individually</string>
-    <string name="remote_devices_none">No remote devices are paired.</string>
-    <string name="remote_device_item">%1$s (paired %2$s)</string>
-    <string name="remote_device_logout_title">Log out this device?</string>
-    <string name="remote_device_logout_message">%1$s will need to pair again with a PIN before it can connect.</string>
-    <string name="remote_device_logout_done">Device logged out</string>
-    <string name="remote_logout_all_button">Log Out All</string>
-    <string name="remote_logout_confirm_title">Log out all remote devices?</string>
-    <string name="remote_logout_confirm_message">Every remote device will need to pair again with a PIN before it can connect.</string>
-    <string name="remote_logout_confirm_button">Log Out</string>
-    <string name="remote_logout_done">All remote devices have been logged out</string>
     <!-- Message of the day -->
     <string name="motd_info_desc">Information available. Tap to read.</string>
     <string name="motd_security_desc">Security notice available. Tap to read.</string>
@@ -1095,12 +1081,8 @@
     <string name="motd_pref_title">Show OSD messages</string>
     <string name="motd_pref_summary">About once a day, check osdapi.org.uk for information and security notices. The server can see your IP address and language, but nothing else is sent.</string>
     <!-- Paired-device security for the Network Datasource (QR code pairing) -->
-    <string name="pair_category_title">Secure access</string>
-    <string name="pair_require_title">Only allow paired phones</string>
-    <string name="pair_require_summary">Other phones must be paired by scanning a QR code before they can connect to this phone. Web browsers and other unpaired devices are refused while this is on.</string>
-    <string name="pair_require_confirm_title">Only allow paired phones?</string>
-    <string name="pair_require_confirm_message">Phones that are not paired, web browsers and watches that send data to this phone over the network will be refused until they are paired. Pair your other phones first using \"Add a phone\" so that they keep working.</string>
-    <string name="pair_require_confirm_ok">Turn on</string>
+    <string name="enable_remote_access_title">Enable Remote Access</string>
+    <string name="enable_remote_access_summary">Allow other devices (web browsers and Network Data Sources) to connect to this phone. Turn off to refuse every connection from another device. This phone is not affected.</string>
     <string name="pair_add_pref_title">Add a phone</string>
     <string name="pair_add_pref_summary">Show a QR code that another phone scans to pair with this one.</string>
     <string name="pair_manage_pref_title">Paired phones</string>

@@ -37,6 +37,11 @@ public class ClientCredentialStore {
         return sInstance;
     }
 
+    /** For tests: replace the shared instance with one that uses a fake cipher. */
+    public static synchronized void setInstanceForTest(ClientCredentialStore store) {
+        sInstance = store;
+    }
+
     /** For tests: supply a fake cipher. */
     public ClientCredentialStore(SharedPreferences prefs, SecretCipher cipher) {
         mPrefs = prefs;
@@ -52,14 +57,22 @@ public class ClientCredentialStore {
     }
 
     public synchronized void save(PairingPayload payload) {
+        saveCredential(payload.host, payload.deviceId, payload.key, payload.serverName);
+    }
+
+    /**
+     * Store the credential for this host.  Used by both QR-code pairing and PIN pairing, so that
+     * the two produce the same stored credential.
+     */
+    public synchronized void saveCredential(String host, String deviceId, byte[] key, String serverName) {
         try {
             mPrefs.edit()
-                    .putString("id", payload.deviceId)
-                    .putString("k", RequestSigner.b64(mCipher.encrypt(payload.key)))
-                    .putString("name", payload.serverName)
-                    .putString("host", payload.host)
+                    .putString("id", deviceId)
+                    .putString("k", RequestSigner.b64(mCipher.encrypt(key)))
+                    .putString("name", serverName == null ? "" : serverName)
+                    .putString("host", host)
                     .commit();
-            mKeyCache = payload.key.clone();
+            mKeyCache = key.clone();
             mClockOffsetSeconds = 0;
         } catch (java.security.GeneralSecurityException e) {
             throw new IllegalStateException("Cannot store pairing secret", e);

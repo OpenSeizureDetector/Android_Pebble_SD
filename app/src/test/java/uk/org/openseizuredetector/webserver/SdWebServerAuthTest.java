@@ -16,10 +16,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import fi.iki.elonen.NanoHTTPD;
+import uk.org.openseizuredetector.pairing.FakeSecretCipher;
+import uk.org.openseizuredetector.pairing.PairedDeviceStore;
+import uk.org.openseizuredetector.pairing.RequestSigner;
 
 import static org.junit.Assert.*;
 
@@ -52,8 +54,13 @@ public class SdWebServerAuthTest {
         context = ApplicationProvider.getApplicationContext();
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit();
         setPref("RequireAuthentication", true);
-        setPref("RemoteAccessDisabled", false);
-        RemoteClientStore.clearAll(context);
+        setPref("EnableRemoteAccess", true);
+        // A fresh store with a fake cipher, because the Keystore is not available in Robolectric.
+        context.getSharedPreferences(PairedDeviceStore.PREFS_FILE, Context.MODE_PRIVATE)
+                .edit().clear().commit();
+        PairedDeviceStore.setInstanceForTest(new PairedDeviceStore(
+                context.getSharedPreferences(PairedDeviceStore.PREFS_FILE, Context.MODE_PRIVATE),
+                new FakeSecretCipher(), System::currentTimeMillis));
         server = new SdWebServer(context, null, null);
     }
 
@@ -135,7 +142,7 @@ public class SdWebServerAuthTest {
 
     @Test
     public void r1_disabledRemoteAccessRefusesRemoteRequestsOnEveryPath() {
-        setPref("RemoteAccessDisabled", true);
+        setPref("EnableRemoteAccess", false);
 
         assertEquals(FORBIDDEN, status(get("/auth/status", REMOTE, null)));
         assertEquals(FORBIDDEN, status(get("/data", REMOTE, null)));
@@ -146,14 +153,14 @@ public class SdWebServerAuthTest {
     @Test
     public void r1_disabledRemoteAccessRefusesRemoteRequestsEvenWithAValidToken() throws Exception {
         String token = pair(REMOTE);
-        setPref("RemoteAccessDisabled", true);
+        setPref("EnableRemoteAccess", false);
 
         assertEquals(FORBIDDEN, status(get(STATIC_FILE, REMOTE, token)));
     }
 
     @Test
     public void r1_disabledRemoteAccessDoesNotBlockLocalRequests() {
-        setPref("RemoteAccessDisabled", true);
+        setPref("EnableRemoteAccess", false);
 
         assertNotEquals(FORBIDDEN, status(get("/auth/status", LOCAL, null)));
         assertNotEquals(FORBIDDEN, status(get(STATIC_FILE, LOCAL, null)));
@@ -241,7 +248,7 @@ public class SdWebServerAuthTest {
 
     @Test
     public void t2_withNoPairedDevicesAnyRemoteBearerTokenIsRejected() {
-        assertTrue(RemoteClientStore.getClients(context).isEmpty());
+        assertTrue(PairedDeviceStore.getInstance(context).list().isEmpty());
         assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, "anything")));
     }
 
@@ -388,7 +395,7 @@ public class SdWebServerAuthTest {
         String tokenA = pair(REMOTE);
         String tokenB = pair(OTHER_REMOTE);
 
-        RemoteClientStore.clearAll(context);
+        PairedDeviceStore.getInstance(context).revokeAll();
 
         assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, tokenA)));
         assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, OTHER_REMOTE, tokenB)));
@@ -398,14 +405,10 @@ public class SdWebServerAuthTest {
     public void t7_removingOneDeviceInvalidatesOnlyItsToken() throws Exception {
         String tokenA = pair(REMOTE);
         String tokenB = pair(OTHER_REMOTE);
-        List<RemoteClientStore.Client> clients = RemoteClientStore.getClients(context);
-        String idA = null;
-        for (RemoteClientStore.Client client : clients) {
-            if (client.token.equals(tokenA)) idA = client.id;
-        }
+        String idA = PairedDeviceStore.getInstance(context).findBrowser(tokenA).id;
         assertNotNull(idA);
 
-        RemoteClientStore.removeClient(context, idA);
+        PairedDeviceStore.getInstance(context).revoke(idA);
 
         assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, tokenA)));
         assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, OTHER_REMOTE, tokenB)));
@@ -420,5 +423,135 @@ public class SdWebServerAuthTest {
 
         assertEquals("remote-api-login",
                 PreferenceManager.getDefaultSharedPreferences(context).getString("webApiAuthToken", null));
+    }
+
+    // ---- Network Data Source credentials (doc/NetworkDatasourcePairing.md) ------------------
+
+    private PairedDeviceStore store() {
+        return PairedDeviceStore.getInstance(context);
+    }
+
+    /** The Authorization value a paired Network Data Source would send. */
+    private static String signed(String deviceId, byte[] key, String method, String path, long unixSeconds) {
+        return RequestSigner.token(deviceId, key, method, path, null, unixSeconds, RequestSigner.newNonce());
+    }
+
+    private static long nowSeconds() {
+        return System.currentTimeMillis() / 1000;
+    }
+
+    @Test
+    public void d1_signedGetFromPairedDeviceIsAccepted() {
+        PairedDeviceStore.Offer offer = store().createActive("Tablet");
+        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
+        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
+    }
+
+    @Test
+    public void d2_signedPostIsRefusedBecauseTheSignatureDoesNotCoverBodies() {
+        PairedDeviceStore.Offer offer = store().createActive("Tablet");
+        String token = signed(offer.device.id, offer.key, "POST", "/data", nowSeconds());
+        assertEquals(FORBIDDEN, status(post("/data", REMOTE, token, "{}")));
+    }
+
+    @Test
+    public void d3_signatureMadeWithAnotherKeyIsRefused() {
+        PairedDeviceStore.Offer offer = store().createActive("Tablet");
+        byte[] wrongKey = RequestSigner.randomBytes(32);
+        String token = signed(offer.device.id, wrongKey, "GET", STATIC_FILE, nowSeconds());
+        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    }
+
+    @Test
+    public void d4_staleTimestampIsRefused() {
+        PairedDeviceStore.Offer offer = store().createActive("Tablet");
+        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds() - 600);
+        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    }
+
+    @Test
+    public void d5_replayedRequestIsRefused() {
+        PairedDeviceStore.Offer offer = store().createActive("Tablet");
+        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
+        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
+        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    }
+
+    @Test
+    public void d6_unknownDeviceIsRefused() {
+        byte[] key = RequestSigner.randomBytes(32);
+        String token = signed("0123456789abcdef", key, "GET", STATIC_FILE, nowSeconds());
+        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    }
+
+    @Test
+    public void d7_revokedDeviceIsRefused() {
+        PairedDeviceStore.Offer offer = store().createActive("Tablet");
+        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
+        store().revoke(offer.device.id);
+        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    }
+
+    @Test
+    public void d8_pendingDeviceIsAcceptedOnItsFirstRequest() {
+        PairedDeviceStore.Offer offer = store().createPending("Tablet");
+        assertTrue(offer.device.isPending());
+        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
+
+        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
+        assertFalse(store().list().get(0).isPending());
+    }
+
+    @Test
+    public void d9_browserTokenIsNotAcceptedAsDeviceCredential() throws Exception {
+        String browserToken = pair(REMOTE);
+        assertFalse(browserToken.contains("."));
+        // A browser entry has no key, so a signed value built from its id is refused.
+        String id = store().findBrowser(browserToken).id;
+        String fake = signed(id, RequestSigner.randomBytes(32), "GET", STATIC_FILE, nowSeconds());
+        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, fake)));
+    }
+
+    @Test
+    public void d10_pinPairingForDeviceReturnsCredentialOnceAndCannotBeReused() throws Exception {
+        String pin = startSession();
+        String body = "{\"pin\":\"" + pin + "\",\"client\":\"device\",\"name\":\"Tablet\"}";
+
+        NanoHTTPD.Response response = post("/auth/connect", REMOTE, null, body);
+        assertEquals(OK, status(response));
+        JSONObject json = new JSONObject(bodyText(response));
+        assertFalse("A device gets a credential, not a browser token", json.has("token"));
+        String id = json.getString("id");
+        byte[] key = RequestSigner.unb64(json.getString("key"));
+        assertEquals(32, key.length);
+
+        String token = signed(id, key, "GET", STATIC_FILE, nowSeconds());
+        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
+
+        assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, body)));
+    }
+
+    @Test
+    public void d11_pinPairingForBrowserStillReturnsBrowserToken() throws Exception {
+        String pin = startSession();
+        NanoHTTPD.Response response = post("/auth/connect", REMOTE, null, "{\"pin\":\"" + pin + "\"}");
+        assertEquals(OK, status(response));
+        String token = new JSONObject(bodyText(response)).getString("token");
+        assertEquals(32, token.length());
+        assertNotNull(store().findBrowser(token));
+    }
+
+    @Test
+    public void d12_everyResponseCarriesTheServerTime() {
+        NanoHTTPD.Response response = get(STATIC_FILE, LOCAL, null);
+        String time = response.getHeader("X-OSD-Time");
+        assertNotNull(time);
+        assertTrue(Math.abs(Long.parseLong(time) - nowSeconds()) < 60);
+    }
+
+    @Test
+    public void d13_requireAuthenticationOffAllowsUnsignedRemoteRequests() {
+        setPref("RequireAuthentication", false);
+        assertEquals(OK, status(get(STATIC_FILE, REMOTE, null)));
     }
 }

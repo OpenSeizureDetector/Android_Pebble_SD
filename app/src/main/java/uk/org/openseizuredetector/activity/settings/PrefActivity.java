@@ -95,7 +95,8 @@ import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
 import uk.org.openseizuredetector.activity.main.PinEntryDialog;
 import uk.org.openseizuredetector.activity.main.ConnectActivity;
 import uk.org.openseizuredetector.activity.startup.StartupActivity;
-import uk.org.openseizuredetector.webserver.RemoteClientStore;
+import uk.org.openseizuredetector.pairing.PairDeviceDialog;
+import uk.org.openseizuredetector.pairing.PairedDevicesDialog;
 import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
 import com.google.android.material.color.MaterialColors;
@@ -435,7 +436,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         // We need this because the shutdown reason and time are updated by the server when it shuts down, and we don't want to trigger a restart just because those values changed.
         // Part of fix for Issue #340.
         // The web server reads these on each request, so changing them needs no restart.
-        if (s.equals("RequireAuthentication") || s.equals("RemoteAccessDisabled") || s.equals(RemoteClientStore.PREF_KEY)) {
+        if (s.equals("RequireAuthentication") || s.equals("EnableRemoteAccess")) {
             Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, no server restart needed.");
             return;
         }
@@ -717,65 +718,21 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 });
             }
 
-            Preference devices = findPreference("pref_remote_devices");
-            if (devices != null) {
-                devices.setOnPreferenceClickListener(pref -> {
-                    showPairedDevicesDialog();
+            Preference add = findPreference("pref_remote_add_device");
+            if (add != null) {
+                add.setOnPreferenceClickListener(pref -> {
+                    PairDeviceDialog.show(requireContext());
                     return true;
                 });
             }
-        }
 
-        private void showPairedDevicesDialog() {
-            List<RemoteClientStore.Client> clients = RemoteClientStore.getClients(requireContext());
-            if (clients.isEmpty()) {
-                new MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(R.string.remote_devices_title)
-                        .setMessage(R.string.remote_devices_none)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show();
-                return;
+            Preference devices = findPreference("pref_remote_devices");
+            if (devices != null) {
+                devices.setOnPreferenceClickListener(pref -> {
+                    PairedDevicesDialog.show(requireContext());
+                    return true;
+                });
             }
-
-            DateFormat dateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
-            String[] labels = new String[clients.size()];
-            for (int i = 0; i < clients.size(); i++) {
-                RemoteClientStore.Client client = clients.get(i);
-                labels[i] = getString(R.string.remote_device_item, client.label,
-                        dateFormat.format(new Date(client.createdAt)));
-            }
-
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.remote_devices_title)
-                    .setItems(labels, (dialog, which) -> confirmLogoutDevice(clients.get(which)))
-                    .setPositiveButton(R.string.remote_logout_all_button, (dialog, which) -> confirmLogoutAll())
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
-        }
-
-        private void confirmLogoutDevice(RemoteClientStore.Client client) {
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.remote_device_logout_title)
-                    .setMessage(getString(R.string.remote_device_logout_message, client.label))
-                    .setPositiveButton(R.string.remote_logout_confirm_button, (dialog, which) -> {
-                        RemoteClientStore.removeClient(requireContext(), client.id);
-                        Toast.makeText(requireContext(), R.string.remote_device_logout_done, Toast.LENGTH_SHORT).show();
-                        showPairedDevicesDialog();
-                    })
-                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> showPairedDevicesDialog())
-                    .show();
-        }
-
-        private void confirmLogoutAll() {
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.remote_logout_confirm_title)
-                    .setMessage(R.string.remote_logout_confirm_message)
-                    .setPositiveButton(R.string.remote_logout_confirm_button, (dialog, which) -> {
-                        RemoteClientStore.clearAll(requireContext());
-                        Toast.makeText(requireContext(), R.string.remote_logout_done, Toast.LENGTH_SHORT).show();
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
         }
     }
 

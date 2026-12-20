@@ -8,10 +8,10 @@
         android:summary="@string/require_authentication_summary" />
 
     <CheckBoxPreference
-        android:key="RemoteAccessDisabled"
-        android:defaultValue="false"
-        android:title="@string/remote_access_disabled_title"
-        android:summary="@string/remote_access_disabled_summary" />
+        android:key="EnableRemoteAccess"
+        android:defaultValue="true"
+        android:title="@string/enable_remote_access_title"
+        android:summary="@string/enable_remote_access_summary" />
 
     <Preference
         android:key="pref_remote_connect"
@@ -20,9 +20,15 @@
         android:summary="@string/remote_connect_summary" />
 
     <Preference
+        android:key="pref_remote_add_device"
+        android:persistent="false"
+        android:title="@string/pair_add_pref_title"
+        android:summary="@string/pair_add_pref_summary" />
+
+    <Preference
         android:key="pref_remote_devices"
         android:persistent="false"
-        android:title="@string/remote_devices_title"
-        android:summary="@string/remote_devices_summary" />
+        android:title="@string/pair_manage_pref_title"
+        android:summary="@string/pair_manage_pref_summary" />
 
 </PreferenceScreen>

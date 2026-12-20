@@ -14,6 +14,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
 import uk.org.openseizuredetector.data.logging.Log;
+import uk.org.openseizuredetector.pairing.PairedDeviceStore;
+import uk.org.openseizuredetector.pairing.RequestSigner;
+import uk.org.openseizuredetector.pairing.RequestVerifier;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -45,7 +48,11 @@ public class SdWebServer extends NanoHTTPD {
     private Handler mHandler;
     private OsdUtil mUtil;
     private ConnectSessionManager mConnectSessionManager = new ConnectSessionManager();
-    private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
+    /** Preference: when false, requests from other devices are refused. Localhost is not affected. */
+    public static final String PREF_ENABLE_REMOTE_ACCESS = "EnableRemoteAccess";
+    /** Preference: when true, remote requests need a valid credential. */
+    public static final String PREF_REQUIRE_AUTHENTICATION = "RequireAuthentication";
+    private RequestVerifier mVerifier = null;
 
     public SdWebServer(Context context, SdData sdData, SdServer sdServer) {
         // Set the port to listen on (8080)
@@ -69,17 +76,61 @@ public class SdWebServer extends NanoHTTPD {
      * @return true if the token is valid, false otherwise
      */
     private boolean isValidToken(String token) {
-        boolean valid = RemoteClientStore.isValidToken(mContext, token);
-        if (valid) {
-            Log.v(TAG, "isValidToken() token matches a paired client");
-        } else {
-            Log.w(TAG, "isValidToken() no paired client matches the provided token");
+        PairedDeviceStore store = PairedDeviceStore.getInstance(mContext);
+        PairedDeviceStore.Device browser = store.findBrowser(token);
+        if (browser == null) {
+            Log.w(TAG, "isValidToken() no paired browser matches the provided token");
+            return false;
         }
-        return valid;
+        store.markUsed(browser.id);
+        Log.v(TAG, "isValidToken() token matches a paired browser");
+        return true;
     }
 
+    private synchronized RequestVerifier getVerifier() {
+        if (mVerifier == null) {
+            mVerifier = new RequestVerifier(PairedDeviceStore.getInstance(mContext),
+                    RequestVerifier.DEFAULT_WINDOW_SECONDS, System::currentTimeMillis);
+        }
+        return mVerifier;
+    }
+
+    /**
+     * Check a request signed by a Network Data Source (see doc/NetworkDatasourcePairing.md).
+     * @return null if the request is accepted, or the response to send if it is refused
+     */
+    private Response checkDeviceCredential(Method method, String path, String query, String token) {
+        // The signature does not cover a request body, so only GET is accepted this way.
+        if (method != Method.GET) {
+            Log.i(TAG, "checkDeviceCredential(): " + method + " " + path + " refused for a signed credential");
+            return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT,
+                    "Only GET requests are accepted from a paired Network Data Source");
+        }
+        RequestVerifier.Verdict verdict = getVerifier().verify(method.toString(), path, query, token);
+        if (!verdict.ok()) {
+            Log.i(TAG, "checkDeviceCredential(): request refused - " + verdict.result);
+            Response unauthorized = new Response(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "Unauthorized");
+            unauthorized.addHeader("WWW-Authenticate", "Bearer");
+            return unauthorized;
+        }
+        PairedDeviceStore.getInstance(mContext).markUsed(verdict.deviceId);
+        return null;
+    }
+
+    /**
+     * Adds the server's clock to every response, so that a paired phone whose own clock is
+     * wrong can still sign its requests correctly.
+     */
     @Override
     public Response serve(IHTTPSession session) {
+        Response res = serveInternal(session);
+        if (res != null) {
+            res.addHeader("X-OSD-Time", Long.toString(System.currentTimeMillis() / 1000));
+        }
+        return res;
+    }
+
+    private Response serveInternal(IHTTPSession session) {
         String uri;
         Method method;
         Map<String, String> header;
@@ -130,7 +181,7 @@ public class SdWebServer extends NanoHTTPD {
             Log.v(TAG, "Request from localhost - authentication not required");
         }
 
-        if (!isLocalhostRequest && isRemoteAccessDisabled()) {
+        if (!isLocalhostRequest && !isRemoteAccessEnabled()) {
             Log.i(TAG, "Remote access disabled - rejecting request to " + uri + " from " + header.get("remote-addr"));
             return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Remote access is disabled on this device");
         }
@@ -185,8 +236,17 @@ public class SdWebServer extends NanoHTTPD {
         Log.d(TAG, "serve() - uri=" + uri + ", isLocalhostRequest=" + isLocalhostRequest +
                 ", authRequired=" + authRequired + ", tokenProvided=" + (token != null));
         
+        // A Network Data Source signs its requests with its pairing key.  A bearer token has no
+        // dots, so a value with dots is always treated as a signed credential.
+        boolean deviceAuthorised = false;
+        if (authRequired && !isLocalhostRequest && token != null && token.indexOf('.') >= 0) {
+            Response denied = checkDeviceCredential(method, uri, session.getQueryParameterString(), token);
+            if (denied != null) return denied;
+            deviceAuthorised = true;
+        }
+
         // For root and index.html, check auth before rewriting URI
-        if ((uri.equals("/") || uri.equals("/index.html")) && authRequired && !isLocalhostRequest) {
+        if ((uri.equals("/") || uri.equals("/index.html")) && authRequired && !isLocalhostRequest && !deviceAuthorised) {
             Log.d(TAG, "serve() - checking auth for / or /index.html");
             if (token == null || token.isEmpty() || !isValidToken(token)) {
                 Log.i(TAG, "Unauthenticated request to / or /index.html - returning auth form");
@@ -196,7 +256,7 @@ public class SdWebServer extends NanoHTTPD {
         }
         
         // For other protected endpoints, reject if not authenticated
-        if (authRequired && !isLocalhostRequest && (token == null || token.isEmpty() || !isValidToken(token))) {
+        if (authRequired && !isLocalhostRequest && !deviceAuthorised && (token == null || token.isEmpty() || !isValidToken(token))) {
             if (!uri.startsWith("/auth/")) {
                 Log.i(TAG, "Unauthorized request to " + uri + " - no valid token and not from localhost");
                 Response unauthorized = new Response(
@@ -520,61 +580,49 @@ public class SdWebServer extends NanoHTTPD {
     }
 
     /**
-     * Handle POST /auth/connect - Remote device submits PIN to get authentication token.
+     * Handle POST /auth/connect - a remote client submits the PIN from the host's Connect screen.
+     *
+     * Body {"pin": "123456"} is a web browser: it is given a browser token, returned in the JSON
+     * and in a session_token cookie.
+     *
+     * Body {"pin": "123456", "client": "device", "name": "..."} is a Network Data Source: it is
+     * given a device credential (id and key), which is the same credential QR-code pairing gives.
+     * The key is returned once, here.
+     *
      * Not protected - but requires valid PIN from active session.
      */
     private Response handleAuthConnectPost(IHTTPSession session) {
-        // Parse JSON body to get PIN
         String pin = null;
+        String client = "browser";
+        String deviceName = null;
         String body = null;
-        
+
         Log.v(TAG, "handleAuthConnectPost() - Incoming headers: " + redactHeaders(session.getHeaders()));
-        
+
         try {
-            // Use parseBody for all requests - it handles both form data and raw JSON
-            // NanoHTTPD stores raw POST data (non-form-data) in files["postData"]
-            Log.v(TAG, "handleAuthConnectPost() - Calling parseBody");
+            // parseBody handles both form data and raw JSON: raw POST data is stored in files["postData"].
+            // The body contains the PIN, so it is not logged.
             Map<String, String> files = new HashMap<>();
             try {
                 session.parseBody(files);
-                Log.v(TAG, "handleAuthConnectPost() - parseBody completed, files keys: " + files.keySet().toString());
-                
-                // Check all keys in files map
-                // Get body from postData (works for both form data and raw JSON).
-                // The body contains the PIN, so it is not logged.
                 body = files.get("postData");
-                if (body != null) {
-                    Log.v(TAG, "handleAuthConnectPost() - Got body from postData");
-                } else {
-                    Log.w(TAG, "handleAuthConnectPost() - No postData in files map");
-                }
             } catch (Exception e) {
                 Log.w(TAG, "handleAuthConnectPost() - parseBody failed: " + e.toString());
-                e.printStackTrace();
             }
-
-            // Parse the body as JSON
             if (body != null && !body.isEmpty()) {
-                try {
-                    JSONObject json = new JSONObject(body);
-                    pin = json.optString("pin", null);
-                    Log.v(TAG, "handleAuthConnectPost() - Extracted PIN: " + (pin != null ? "found" : "null"));
-                } catch (Exception e) {
-                    Log.e(TAG, "handleAuthConnectPost() - JSON parsing failed: " + e.toString());
-                    throw e;
-                }
+                JSONObject json = new JSONObject(body);
+                pin = json.optString("pin", null);
+                client = json.optString("client", "browser");
+                deviceName = json.optString("name", null);
             } else {
                 Log.w(TAG, "handleAuthConnectPost() - Body is null or empty after parsing");
             }
         } catch (Exception e) {
             Log.e(TAG, "handleAuthConnectPost() - Error parsing body: " + e.toString());
-            e.printStackTrace();
             return new Response(Response.Status.BAD_REQUEST, "application/json",
                     "{\"status\": \"error\", \"message\": \"Invalid JSON in request body\"}");
         }
 
-        Log.v(TAG, "handleAuthConnectPost() - PIN present: " + (pin != null && !pin.isEmpty()));
-        
         if (pin == null || pin.isEmpty()) {
             Log.w(TAG, "handleAuthConnectPost() - PIN is null or empty, returning error");
             try {
@@ -586,8 +634,6 @@ public class SdWebServer extends NanoHTTPD {
                 return new Response(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "PIN is required");
             }
         }
-        
-        Log.v(TAG, "handleAuthConnectPost() - PIN validation passed, proceeding");
 
         // Get client IP for rate limiting
         String clientIp = session.getHeaders().get("remote-addr");
@@ -610,11 +656,22 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        // PIN is valid - generate a bearer token for this client and store it
-        String token = generateBearerToken();
-        RemoteClientStore.addClient(mContext, token, clientIp);
-
+        PairedDeviceStore store = PairedDeviceStore.getInstance(mContext);
         try {
+            if ("device".equals(client)) {
+                PairedDeviceStore.Offer offer = store.createActive(
+                        deviceName != null && !deviceName.isEmpty() ? deviceName : clientIp);
+                JSONObject response = new JSONObject();
+                response.put("status", "ok");
+                response.put("id", offer.device.id);
+                response.put("key", RequestSigner.b64(offer.key));
+                Response res = new Response(Response.Status.OK, "application/json", response.toString());
+                res.addHeader("Cache-Control", "no-store");
+                Log.i(TAG, "handleAuthConnectPost() - Network Data Source paired from " + clientIp);
+                return res;
+            }
+
+            String token = store.addBrowser("Web browser " + clientIp);
             JSONObject response = new JSONObject();
             response.put("status", "ok");
             response.put("token", token);
@@ -624,9 +681,9 @@ public class SdWebServer extends NanoHTTPD {
             res.addHeader("Set-Cookie", "session_token=" + token + "; Path=/; HttpOnly; SameSite=Lax");
             return res;
         } catch (Exception e) {
-            Log.e(TAG, "handleAuthConnectPost() - Error generating token: " + e.toString());
+            Log.e(TAG, "handleAuthConnectPost() - Error creating credential: " + e.toString());
             return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
-                    "Error generating token: " + e.getMessage());
+                    "Error creating credential: " + e.getMessage());
         }
     }
 
@@ -653,24 +710,11 @@ public class SdWebServer extends NanoHTTPD {
         }
     }
 
-    /**
-     * Generate a random bearer token (128 bits = 32 hex characters).
-     */
-    private String generateBearerToken() {
-        byte[] bytes = new byte[16];
-        SECURE_RANDOM.nextBytes(bytes);
-        StringBuilder sb = new StringBuilder(32);
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b));
-        }
-        return sb.toString();
-    }
-
     private boolean isAuthenticationRequired() {
         try {
             android.content.SharedPreferences SP = android.preference.PreferenceManager
                 .getDefaultSharedPreferences(mContext);
-            boolean authReq = SP.getBoolean("RequireAuthentication", true);
+            boolean authReq = SP.getBoolean(PREF_REQUIRE_AUTHENTICATION, true);
             Log.i(TAG, "RequireAuthentication: " + authReq);
             return authReq;
         } catch (Exception e) {
@@ -709,14 +753,17 @@ public class SdWebServer extends NanoHTTPD {
         }
     }
 
-    private boolean isRemoteAccessDisabled() {
+    /**
+     * @return false if the host has turned remote access off.  Defaults to true.
+     */
+    private boolean isRemoteAccessEnabled() {
         try {
             android.content.SharedPreferences SP = android.preference.PreferenceManager
                 .getDefaultSharedPreferences(mContext);
-            return SP.getBoolean("RemoteAccessDisabled", false);
+            return SP.getBoolean(PREF_ENABLE_REMOTE_ACCESS, true);
         } catch (Exception e) {
-            Log.e(TAG, "Error retrieving RemoteAccessDisabled: " + e.toString());
-            return false;
+            Log.e(TAG, "Error retrieving " + PREF_ENABLE_REMOTE_ACCESS + ": " + e.toString());
+            return true;
         }
     }
 

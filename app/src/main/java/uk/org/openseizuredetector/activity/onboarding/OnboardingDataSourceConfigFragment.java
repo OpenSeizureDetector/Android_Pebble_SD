@@ -25,7 +25,6 @@ import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
 import uk.org.openseizuredetector.activity.main.PinEntryDialog;
 import uk.org.openseizuredetector.discovery.OsdDiscoveryDialog;
-import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -473,6 +472,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
      * Validate server by attempting HTTP connection to http://<ip>:8080/data
      */
     private void validateServer(String ip, TextView validationText, MaterialButton retryButton) {
+        android.content.Context appContext = requireContext().getApplicationContext();
         new Thread(() -> {
             try {
                 String url = "http://" + ip + ":8080/data";
@@ -482,6 +482,12 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(5000);
                 connection.setReadTimeout(5000);
+                // Send the stored credential, if this phone is already paired with the host.
+                String authorization = uk.org.openseizuredetector.pairing.ClientCredentialStore
+                        .getInstance(appContext).authorizationHeader("GET", connection.getURL());
+                if (authorization != null) {
+                    connection.setRequestProperty("Authorization", authorization);
+                }
 
                 int responseCode = connection.getResponseCode();
                 connection.disconnect();
@@ -541,18 +547,13 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
 
         mLastValidatedIp = ip;
 
+        // The host answered /data with 200, so it does not need a PIN from this phone (either
+        // because it does not require one, or because this phone is already paired).
         MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
-        if (NetworkAuthenticationHelper.needsAuthentication(requireContext())) {
-            Log.i(TAG, "Network authentication required - showing authenticate button");
-            btnAuthenticate.setVisibility(View.VISIBLE);
-            retryButton.setVisibility(View.GONE);
-            disableNextButton();
-        } else {
-            Log.i(TAG, "Network authentication not required (token already exists)");
-            btnAuthenticate.setVisibility(View.GONE);
-            enableNextButton();
-            retryButton.setVisibility(View.GONE);
-        }
+        Log.i(TAG, "Server accepted the request - no PIN needed");
+        btnAuthenticate.setVisibility(View.GONE);
+        enableNextButton();
+        retryButton.setVisibility(View.GONE);
     }
     
     /**
