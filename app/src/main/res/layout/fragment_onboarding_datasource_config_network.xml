@@ -94,4 +94,20 @@
         android:visibility="gone"
         android:layout_marginTop="8dp" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_scan_qr"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/pair_option_scan"
+        android:visibility="gone"
+        android:layout_marginTop="8dp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_type_pairing_code"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/pair_option_type"
+        android:visibility="gone"
+        android:layout_marginTop="8dp" />
+
 </LinearLayout>

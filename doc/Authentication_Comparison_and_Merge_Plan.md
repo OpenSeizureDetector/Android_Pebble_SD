@@ -508,6 +508,7 @@ The merge is on branch `network_auth_merge`. It follows sections 6 and 7, with t
 * **Enable Remote Access replaces Disable Remote Access**, as requested. Default on. The key is `EnableRemoteAccess`.
 * **Connect screen:** the PIN is shown as text, with no QR code (decision D3).
 * **Network Data Source PIN route:** the PIN exchange returns the device id and key (section 6.1). The alternative, a bearer token for the Network Data Source, was not built (decision D9 was not contested).
+* **Onboarding QR pairing:** the onboarding wizard now offers *Scan QR code* and *Type pairing code*, as well as the PIN, when the host needs a credential. This was missing from the first implementation. The scan, type-in and confirmation steps are shared with the settings preference in `ServerPairing`.
 * **Onboarding:** the existing `validateServer()` probe already reached `/data` without a credential. It now also sends the stored credential, so a paired host is not asked for a PIN again.
 * **Test seams:** `PairedDeviceStore.setInstanceForTest()` and `ClientCredentialStore.setInstanceForTest()` replace the Keystore cipher in Robolectric tests. `FakeSecretCipher` is in the test sources.
 * **`ClientCredentialStore.saveCredential(host, id, key, name)`** was added. Peter's `save(PairingPayload)` now calls it.

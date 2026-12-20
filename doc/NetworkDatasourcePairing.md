@@ -19,6 +19,9 @@ Receiving phone (Data Source = Network): **Settings - Data Source**
 * *Pair with server* - *Scan QR code* (check the name and address shown, then confirm), or *Type the code in*.
 * *Authenticate* - enter the 6-digit PIN shown on the host's Connect screen (**Remote Access - Connect**).
 
+The onboarding wizard offers the same choices. When the host needs a credential, it shows *Scan QR code*,
+*Type pairing code* and *Authenticate*.
+
 The QR code is valid for 10 minutes. A phone that is removed on the host is refused on its next request and must pair again.
 
 ## How it works

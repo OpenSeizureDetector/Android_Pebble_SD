@@ -24,6 +24,8 @@ import androidx.preference.PreferenceManager;
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
 import uk.org.openseizuredetector.activity.main.PinEntryDialog;
+import uk.org.openseizuredetector.pairing.PairingPayload;
+import uk.org.openseizuredetector.pairing.ServerPairing;
 import uk.org.openseizuredetector.discovery.OsdDiscoveryDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputLayout;
@@ -333,6 +335,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                     if (btnAuthenticate != null) {
                         btnAuthenticate.setVisibility(View.GONE);
                     }
+                    setPairingOptionsVisible(false);
                 }  else {
                     validateServer(ip, validationText, retryButton);
                 }
@@ -377,6 +380,40 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 }
             });
         }
+
+        // QR-code pairing: the same credential as the PIN, so the host is then validated the same way.
+        ServerPairing.Callback onPaired = payload -> onQrPaired(payload, ipInput, validationText, retryButton);
+        MaterialButton btnScanQr = configView.findViewById(R.id.btn_scan_qr);
+        MaterialButton btnTypeCode = configView.findViewById(R.id.btn_type_pairing_code);
+        btnScanQr.setOnClickListener(v -> ServerPairing.scan(requireContext(), onPaired));
+        btnTypeCode.setOnClickListener(v -> ServerPairing.typeCode(requireContext(), onPaired));
+    }
+
+    /**
+     * A pairing code was confirmed: store the credential, then validate the host with it.
+     */
+    private void onQrPaired(PairingPayload payload, EditText ipInput, TextView validationText,
+                            MaterialButton retryButton) {
+        Log.i(TAG, "onQrPaired(): paired with " + payload.host);
+        ServerPairing.save(requireContext(), payload);
+        mPrefs.edit().putString("ServerIP", payload.host).putString("NetworkIP", payload.host).apply();
+        setPairingOptionsVisible(false);
+        if (payload.host.equals(ipInput.getText().toString().trim())) {
+            validateServer(payload.host, validationText, retryButton);
+        } else {
+            // Changing the text runs the watcher, which validates the host.
+            ipInput.setText(payload.host);
+        }
+    }
+
+    /** The QR-code and typed-code options are offered only when the host needs a credential. */
+    private void setPairingOptionsVisible(boolean visible) {
+        if (mNetworkConfigView == null) return;
+        int state = visible ? View.VISIBLE : View.GONE;
+        View scan = mNetworkConfigView.findViewById(R.id.btn_scan_qr);
+        if (scan != null) scan.setVisibility(state);
+        View typeCode = mNetworkConfigView.findViewById(R.id.btn_type_pairing_code);
+        if (typeCode != null) typeCode.setVisibility(state);
     }
 
     /**
@@ -526,6 +563,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         if (btnAuthenticate != null) {
             btnAuthenticate.setVisibility(View.VISIBLE);
         }
+        setPairingOptionsVisible(true);
         
         disableNextButton();
     }
@@ -552,6 +590,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
         Log.i(TAG, "Server accepted the request - no PIN needed");
         btnAuthenticate.setVisibility(View.GONE);
+        setPairingOptionsVisible(false);
         enableNextButton();
         retryButton.setVisibility(View.GONE);
     }
@@ -566,6 +605,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 Log.i(TAG, "PIN entry successful - token obtained");
                 Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
                 btnAuthenticate.setVisibility(View.GONE);
+                setPairingOptionsVisible(false);
                 enableNextButton();
             }
             
@@ -593,6 +633,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         if (btnAuthenticate != null) {
             btnAuthenticate.setVisibility(View.GONE);
         }
+        setPairingOptionsVisible(false);
     }
 
     /**
