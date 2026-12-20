@@ -1,51 +1,76 @@
-# Network Datasource: QR code pairing
+# Network Datasource: pairing
 
-A transmitting phone can be set to accept only phones that have been *paired* with it by
-scanning a QR code shown on its screen.  This is optional and off by default, so existing
-set-ups are unchanged.
+A phone that transmits data (the host) can be set to accept only phones that have been *paired*
+with it. A Network Data Source phone can pair in either of two ways. Both give it the same
+credential, and after that the two are indistinguishable.
+
+The rules are numbered in `doc/Authentication_Behaviour.md`; this document describes the steps and the protocol.
 
 ## Using it
 
-Transmitting phone: Settings - General - *Secure access*
-1. *Add a phone* - enter a name, then show the QR code that appears.
-2. On the receiving phone (Data Source = Network): Settings - Data Source - *Pair with server* -
-   *Scan QR code*, check the name and address shown, and confirm.  The receiving phone is also
-   pointed at the transmitting phone's address.  (*Type the code in* is there for phones that
-   cannot scan, e.g. no Google Play services.)
-3. Turn on *Only allow paired phones*.  Unpaired phones now get HTTP 401.
-4. *Paired phones* lists the paired phones, and removes any of them.
+Host (transmitting phone): **Settings - Remote Access**
 
-A QR code that is not used within 10 minutes stops working.  Every extra phone needs its own
-QR code, and a phone that is removed is refused on its next request.
+* *Require Authentication* is on by default. Remote devices need a credential while it is on.
+* *Add a phone* - enter a name, then show the QR code that appears.
+* *Paired devices* - lists every paired browser and Network Data Source, and removes any of them.
+
+Receiving phone (Data Source = Network): **Settings - Data Source**
+
+* *Pair with server* - *Scan QR code* (check the name and address shown, then confirm), or *Type the code in*.
+* *Authenticate* - enter the 6-digit PIN shown on the host's Connect screen (**Remote Access - Connect**).
+
+The QR code is valid for 10 minutes. A phone that is removed on the host is refused on its next request and must pair again.
 
 ## How it works
 
-The QR code contains `osdpair://v1?h=<ip>&p=8080&id=<16 hex>&k=<32 random bytes, base64url>&n=<name>`.
-The key `k` is shown on the transmitting phone's screen and never sent over the network.  Both
-phones store it encrypted with an Android Keystore key.
+### The credential
 
-Each request from a paired phone carries
+Pairing gives the receiving phone a **device id** and a **256-bit key**. The receiving phone stores them,
+encrypted with an Android Keystore key, in `ClientCredentialStore`.
+
+Each request carries
 
     Authorization: Bearer <id>.<unix seconds>.<nonce>.<signature>
 
-where `signature` is base64url(HMAC-SHA256(k, "OSD1\n" + method + "\n" + path + "\n" + query +
-"\n" + seconds + "\n" + nonce)).  The server accepts a request only if the device is known, the
-signature is right, the timestamp is within 120 s of its own clock and the nonce has not been
-seen before.  Every response carries `X-OSD-Time` (the server's clock), which the receiving phone
-uses for its timestamps, so a wrong clock on the receiving phone cannot lock it out.
+where `signature` is base64url(HMAC-SHA256(key, "OSD1\n" + method + "\n" + path + "\n" + query +
+"\n" + seconds + "\n" + nonce)).  The host accepts a request only if the device is known, the
+signature is right, the timestamp is within 120 s of its own clock and the nonce has not been seen
+before. Every response carries `X-OSD-Time` (the host's clock). The receiving phone uses it to
+correct its own clock, so a wrong clock on the receiving phone cannot lock it out.
 
-Code: `uk.org.openseizuredetector.pairing` (`PairingPayload`, `RequestSigner`, `RequestVerifier`
-have no Android dependencies and are unit tested on a plain JVM).
+Only `GET` is accepted with this credential, because the signature does not cover a request body.
+The Network Data Source only uses `GET` (`/data` and `/acceptalarm`).
+
+### QR code pairing
+
+The QR code contains `osdpair://v1?h=<ip>&p=8080&id=<16 hex>&k=<32 random bytes, base64url>&n=<name>`.
+The key is shown on the transmitting phone's screen and is **never sent over the network**. The new
+device is *pending* until its first valid request, and a pending device that is not used within 10 minutes expires.
+
+### PIN pairing
+
+The receiving phone sends the PIN to `POST /auth/connect` with `{"pin": "...", "client": "device", "name": "..."}`.
+The host creates an active device entry and returns its `id` and `key` once. The key is therefore
+sent over plain HTTP, once, during the 60-second life of the PIN.
+
+Browsers use the same PIN screen, but are given a browser token instead of a device credential.
+
+Code: `uk.org.openseizuredetector.pairing` (`PairingPayload`, `RequestSigner`, `RequestVerifier`,
+`PairedDeviceStore`, `ClientCredentialStore`). The signing and verification code has no
+Android dependencies and is unit tested on a plain JVM.
 
 ## What it does not do
 
 * **Traffic is still plain HTTP**, so the seizure data can be read by someone on the same Wi-Fi.
-  It stops other devices connecting, and stops captured requests being replayed or forged.
+  Signing stops other devices from making requests and stops captured requests being replayed.
 * **Responses are not authenticated**, so someone who can intercept traffic could feed false
   data to a receiving phone.  Fixing that (and encryption) needs TLS with a certificate pinned
   by the QR code; the QR format is versioned so the fingerprint can be added later.
-* **Only GET requests** are accepted while *Only allow paired phones* is on (the signature does
-  not cover a request body).  Web browsers, Garmin watches posting to `/data`, and the web
-  page's settings changes are therefore refused in that mode.
-* Anyone who gets to see or photograph the QR code while it is valid can pair.  The receiving
+* **PIN pairing sends the key over plain HTTP**, once. A passive observer during that
+  60-second window could copy the key and sign requests with it. QR pairing does not have this
+  exposure, so QR is the recommended way to pair. The PIN route exists so that existing
+  workflows still work.
+* **Only GET requests** are accepted with the device credential. Browsers, which use their own
+  token, can still use every method.
+* Anyone who gets to see or photograph the QR code while it is valid can pair. The receiving
   phone shows the name and address from the code and asks for confirmation before using it.

@@ -17,7 +17,8 @@ This is revision 2 of the document. The decisions below were taken after revisio
 | D5 | Pairing controls on the Remote Access page? | **Yes** (section 6.5). |
 | D6 | Clean-up | **Done in Phase 0** (section 7). |
 
-Phase 0 has been implemented on `network_auth`. Phases 1 to 6 are not started.
+Phase 0 was implemented on `network_auth` (commit `76cefef`). The merge (Phases 1 to 6) is implemented on
+`network_auth_merge`, as described in section 12.
 
 ## 1. Sources
 
@@ -487,3 +488,43 @@ Manual, on two phones (transmitter with the watch, receiver on Network source):
 | `app/build.gradle` | none | ZXing and code scanner | Take Peter's two dependencies (Phase 1) |
 | Tests | 61 auth tests | 11 pairing tests | Keep all. Add tests per phase. |
 | Docs | Many, some stale | `NetworkDatasourcePairing.md` | Consolidate (Phase 6) |
+
+## 12. Implementation status
+
+The merge is on branch `network_auth_merge`. It follows sections 6 and 7, with the changes below.
+
+| Phase | Status |
+|---|---|
+| 0. Clean-up | Done (`network_auth`, `76cefef`) |
+| 1. Cherry-pick Peter's pairing commit (`4d31c25`) | Done. The three conflicting files were taken from the current branch and Peter's changes re-applied by hand. Peter's "Secure access" section in `general_prefs.xml` was not taken (D5). |
+| 2. Signed device credentials on the server | Done (`SdWebServer.serve()`, `checkDeviceCredential()`) |
+| 3. One encrypted store | Done. `PairedDeviceStore` holds browser entries (hashed tokens) and device entries (encrypted keys). `RemoteClientStore` was removed. Old tokens are imported once. |
+| 4. Network Data Source uses one credential | Done. QR and PIN both save the credential with `ClientCredentialStore`. `/auth/connect` accepts `"client": "device"`. Onboarding no longer asks for a PIN when the host answers `/data` with 200. |
+| 5. Host UI | Done. Remote Access page: Require Authentication, Enable Remote Access, Connect, Add a phone, Paired devices. |
+| 6. Documentation | Done. `Authentication_Behaviour.md`, `NetworkDatasourcePairing.md`, `Authentication_System.md`, `WEB_SERVER_API.md`, and the CHANGELOG entry have been updated. |
+
+### Differences from the plan
+
+* **Enable Remote Access replaces Disable Remote Access**, as requested. Default on. The key is `EnableRemoteAccess`.
+* **Connect screen:** the PIN is shown as text, with no QR code (decision D3).
+* **Network Data Source PIN route:** the PIN exchange returns the device id and key (section 6.1). The alternative, a bearer token for the Network Data Source, was not built (decision D9 was not contested).
+* **Onboarding:** the existing `validateServer()` probe already reached `/data` without a credential. It now also sends the stored credential, so a paired host is not asked for a PIN again.
+* **Test seams:** `PairedDeviceStore.setInstanceForTest()` and `ClientCredentialStore.setInstanceForTest()` replace the Keystore cipher in Robolectric tests. `FakeSecretCipher` is in the test sources.
+* **`ClientCredentialStore.saveCredential(host, id, key, name)`** was added. Peter's `save(PairingPayload)` now calls it.
+* **Peter's unused strings** for the old "Only allow paired phones" switch were removed.
+
+### Test results
+
+* `SdWebServerAuthTest` 45 (32 existing, 13 new for signed credentials and the device PIN route)
+* `PairedDeviceStoreTest` 13 (new)
+* `ClientCredentialStoreTest` 5 (new)
+* `RequestVerifierTest` 8, `PairingPayloadTest` 3, `ConnectSessionManagerTest` 10, `AuthenticationIntegrationTest` 8, `NetworkAuthenticationHelperTest` 3, `SdWebServerConfigTest` 4, `SdDataSourceNetworkTest` 2
+* Full unit suite: 226 tests, one failure: `PrefActivityTest.testPebbleSettingsOnlyVisibleForPebbleDataSource`. It also fails on the committed branch without these changes.
+* `:app:assembleDebug` succeeds.
+
+### Not yet done
+
+* Real-device testing (section 8, manual tests 1 to 8) has not been carried out.
+* Translations of the new strings are English only.
+* Lowest priority: the phone-side `PairedDevicesDialog` shows browser entries by their IP label. It has not been checked on a device.
+

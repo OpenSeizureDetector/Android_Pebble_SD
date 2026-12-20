@@ -12,17 +12,187 @@ This document describes the built-in HTTP endpoints served by the app's NanoHTTP
 
 ## Authentication
 
-The web server implements a **PIN-based authentication system** for secure remote access:
+Authentication is described in full in `doc/Authentication_Behaviour.md` (rules and tests) and
+`doc/NetworkDatasourcePairing.md` (the Network Data Source protocol). This section summarises the
+endpoints.
 
-### Authentication Flow
+Requests from the host itself (loopback address, `127.0.0.0/8` or `::1`) never need a credential.
+Remote requests need one when *Require Authentication* is on, which is the default. When
+*Enable Remote Access* is off, every remote request gets 403.
 
-1. **Host initiates pairing:** Calls `POST /auth/session` from localhost (127.0.0.1)
-2. **Host displays PIN:** 6-digit PIN shown on host device screen for 60 seconds
-3. **Remote device authenticates:** Submits PIN via `POST /auth/connect`
-4. **Bearer token issued:** Remote device receives 128-bit bearer token
-5. **Future requests:** Remote device uses token in `Authorization: Bearer <token>` header
+Two kinds of credential are accepted:
+
+| Credential | Sent as | Used by |
+|---|---|---|
+| Browser token (32 hex characters) | `Authorization: Bearer <token>`, or the `session_token` cookie | Web browsers |
+| Signed device credential (`<id>.<ts>.<nonce>.<sig>`) | `Authorization: Bearer <id>.<ts>.<nonce>.<sig>` (GET only) | Network Data Source |
+
+### Pairing flow
+
+1. **Host initiates pairing:** the Connect screen calls `POST /auth/session` from localhost.
+2. **Host displays PIN:** 6-digit PIN, valid for 60 seconds.
+3. **Remote device submits PIN:** `POST /auth/connect`. A browser sends `{"pin": "..."}` and receives a browser token. A Network Data Source sends `{"pin": "...", "client": "device", "name": "..."}` and receives a device id and key.
+4. **Future requests** carry the credential as described above.
+
+A Network Data Source can also pair by scanning the QR code shown by *Add a phone*. QR pairing does not
+use any of these endpoints.
 
 ### Endpoints
+
+#### `POST /auth/session`
+
+Creates a new pairing session with a 60-second validity window.
+
+**Access:** Localhost only (127.0.0.1). Remote access is rejected with HTTP 403.
+
+**Request:** None (POST body ignored)
+
+**Response (HTTP 200):**
+```json
+{
+  "status": "ok",
+  "pin": "482917",
+  "expiresIn": 60
+}
+```
+
+- `pin`: 6-digit random PIN (100000-999999), generated with `SecureRandom`
+- `expiresIn`: Seconds until PIN expires
+
+**Security:**
+- One session at a time (new session invalidates old PIN)
+- PIN is single-use (cleared after validation)
+
+---
+
+#### `POST /auth/connect`
+
+Submits the PIN to pair a browser or a Network Data Source.
+
+**Access:** Any IP address (not restricted)
+
+**Request body (JSON), web browser:**
+```json
+{
+  "pin": "482917"
+}
+```
+
+**Response (HTTP 200), web browser:**
+```json
+{
+  "status": "ok",
+  "token": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+}
+```
+
+The response also sets `session_token=<token>; Path=/; HttpOnly; SameSite=Lax`.
+
+- `token`: 32-character hex browser token (128 bits). It is stored on the host only as a hash.
+
+**Request body (JSON), Network Data Source:**
+```json
+{
+  "pin": "482917",
+  "client": "device",
+  "name": "Tablet"
+}
+```
+
+**Response (HTTP 200), Network Data Source:**
+```json
+{
+  "status": "ok",
+  "id": "0123456789abcdef",
+  "key": "<base64url, 32 bytes>"
+}
+```
+
+- `key` is returned once. It is not cached, and the receiving phone stores it encrypted.
+
+**Response (HTTP 401 on failure):**
+```json
+{
+  "status": "error",
+  "message": "Invalid or expired PIN",
+  "expiresIn": 45
+}
+```
+
+**Rate Limiting:**
+- 5 failed attempts per IP → 5-minute lockout
+- After lockout, all requests from that IP fail (even with correct PIN)
+- Lockout is per-IP (other IPs unaffected)
+- Lockout persists across sessions
+
+**Security:**
+- PIN must match active session
+- PIN must not be expired
+- IP must not be locked out
+- Exact case-sensitive match required
+- A successful PIN cannot be used again
+
+---
+
+#### `GET /auth/status`
+
+Check if a pairing session is currently active.
+
+**Access:** Any IP address (not restricted)
+
+**Request:** None
+
+**Response (HTTP 200):**
+```json
+{
+  "hasActiveSession": true,
+  "expiresIn": 45
+}
+```
+
+**Response when no session:**
+```json
+{
+  "hasActiveSession": false
+}
+```
+
+---
+
+### Protected Endpoints
+
+With *Require Authentication* on, a remote request to any of these needs a valid credential:
+
+- `GET /` (root web page)
+- `GET /index.html`
+- `GET /data`
+- `POST /data`
+- `GET /settings`
+- `POST /config`
+- `GET /config`
+- `GET /logs`
+- `GET /logs/<filename>`
+- `GET /acceptalarm`
+- static files under `/js/`, `/css/`, `/img/` and `/favicon.ico`
+
+**Authentication header:**
+```
+Authorization: Bearer <token or signed credential>
+```
+
+**Localhost bypass:**
+Requests from the loopback address bypass authentication.
+
+**Responses to remote requests without a valid credential:**
+- `/`, `/index.html`: HTTP 401 with the PIN entry form. The browser stores its token in localStorage and sends it in future requests.
+- Anything else: HTTP 401 with `WWW-Authenticate: Bearer`.
+- A signed credential used with a method other than GET: HTTP 403.
+
+**Every response** carries `X-OSD-Time`, the server's clock in seconds, which a Network Data Source uses to correct its own clock.
+
+---
+
+## Endpoints
 
 #### `POST /auth/session`
 
