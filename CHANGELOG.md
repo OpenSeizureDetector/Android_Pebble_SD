@@ -1,13 +1,15 @@
 	OpenSeizureDetector Android App - Change Log
 	============================================
+    V5.3
+    - Added remote access authentication for the web server (port 8080). Remote browsers and Network Datasources need to pair with a PIN shown on the phone (Remote Access - Connect), or a Network Datasource can scan a QR code (Remote Access - Add a phone). Pairing can be turned off with Remote Access - Enable Remote Access.
+    - Network Datasource requests are signed with a per-device key, so captured requests cannot be replayed.
+    
     V5.2
     - Introduced customisable advanced mode display layout.
     - Introduced a check of the PineTime firmware version to prompt for upgrade if necessary (Issue #348)
     - Added the ability to search for another OSD device to simplify Network Datasource setup (Issue #366)
     - Removed validation of networkd datasource ip address to allow hostnames to be used as well.
     - Added "Message of the day": an info or security icon in the system status box when the OSD server has an unread message (can be disabled in Settings).
-    - Added remote access authentication for the web server (port 8080). Remote browsers and Network Datasources need to pair with a PIN shown on the phone (Remote Access - Connect), or a Network Datasource can scan a QR code (Remote Access - Add a phone). Pairing can be turned off with Remote Access - Enable Remote Access.
-    - Network Datasource requests are signed with a per-device key, so captured requests cannot be replayed.
     V5.1.5
     - Added additional string translations.
     - Fixed issue with PineTime (BLE2) data source not always shuttindg down cleanly.

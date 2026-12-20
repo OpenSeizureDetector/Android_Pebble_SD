@@ -3,7 +3,7 @@
     <string name="app_name">OpenSeizureDetector</string>
     <string name="changelog">
         &lt;b>V5.3: CHANGES IN THIS VERSION&lt;/b>&lt;br/>
-        <br/>       - Improved security of the remote access (network datasource and web page) facility.
+        <br/>       - Improved security of the remote access (network datasource and web page) facility (Issue #345).
         &lt;br/>
         &lt;br/> See CHANGELOG.md at https://github.com/OpenSeizureDetector/Android_Pebble_SD for details.
     </string>
