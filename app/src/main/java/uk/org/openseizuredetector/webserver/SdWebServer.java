@@ -88,6 +88,8 @@ public class SdWebServer extends NanoHTTPD {
             Log.i(TAG, "checkDeviceCredential(): " + method + " " + path + " refused for a signed credential");
             return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT,
                     "Only GET requests are accepted from a paired Network Data Source");
+        } else {
+            Log.d(TAG, "checkDeviceCredential(): " + method + " " + path + " with token length " + (token == null ? 0 : token.length()));
         }
         RequestVerifier.Verdict verdict = getVerifier().verify(method.toString(), path, query, token);
         if (!verdict.ok()) {
