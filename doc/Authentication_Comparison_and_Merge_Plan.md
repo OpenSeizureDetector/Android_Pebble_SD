@@ -529,3 +529,12 @@ The merge is on branch `network_auth_merge`. It follows sections 6 and 7, with t
 * Translations of the new strings are English only.
 * Lowest priority: the phone-side `PairedDevicesDialog` shows browser entries by their IP label. It has not been checked on a device.
 
+### Browser signing (revision 4)
+
+The web page now uses the same signed credential as the Network Data Source. This was not in the plan above.
+
+* A browser pairs with the PIN and receives a device id and key. The browser token and the `session_token` cookie were removed, along with the legacy `webRemoteClients` import (the branch was never released).
+* The page is served without a credential, and shows the PIN form until it is paired. Data endpoints need a signed request.
+* `crypto.subtle` is not available to a page on plain HTTP (checked in headless Chrome: `isSecureContext` is false on a LAN address). The page implements SHA-256 and HMAC itself, and `app/src/test/js` checks it against Node's `crypto` module.
+* The key is kept in `localStorage`, not a cookie: JavaScript cannot read an HttpOnly cookie, and an ordinary cookie would be sent with every request, which would send the key itself.
+

@@ -52,11 +52,12 @@ device is *pending* until its first valid request, and a pending device that is 
 
 ### PIN pairing
 
-The receiving phone sends the PIN to `POST /auth/connect` with `{"pin": "...", "client": "device", "name": "..."}`.
+The receiving phone sends the PIN to `POST /auth/connect` with `{"pin": "...", "name": "..."}`.
 The host creates an active device entry and returns its `id` and `key` once. The key is therefore
 sent over plain HTTP, once, during the 60-second life of the PIN.
 
-Browsers use the same PIN screen, but are given a browser token instead of a device credential.
+A web browser pairs in exactly the same way (with `{"pin": "..."}`), and then signs its data requests
+with the same key. Its key is kept in `localStorage` (see `doc/Authentication_Behaviour.md`, section 7).
 
 Code: `uk.org.openseizuredetector.pairing` (`PairingPayload`, `RequestSigner`, `RequestVerifier`,
 `PairedDeviceStore`, `ClientCredentialStore`). The signing and verification code has no
@@ -73,7 +74,7 @@ Android dependencies and is unit tested on a plain JVM.
   60-second window could copy the key and sign requests with it. QR pairing does not have this
   exposure, so QR is the recommended way to pair. The PIN route exists so that existing
   workflows still work.
-* **Only GET requests** are accepted with the device credential. Browsers, which use their own
-  token, can still use every method.
+* **Only GET requests** are accepted with the device credential, because the signature does not
+  cover a body. The web page only makes GET requests to the data endpoints.
 * Anyone who gets to see or photograph the QR code while it is valid can pair. The receiving
   phone shows the name and address from the code and asks for confirmation before using it.
