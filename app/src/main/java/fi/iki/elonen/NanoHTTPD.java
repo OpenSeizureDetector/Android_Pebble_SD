@@ -1,5 +1,16 @@
 package fi.iki.elonen;
 
+/*
+ * This is a copy of NanoHTTPD, taken when the project was converted to Gradle (commit 4ffddf7).
+ * Local changes made for Android_Pebble_SD (see commits 614b36d and the one that follows it):
+ *  - Each request starts with a new header map and no query string.  One HTTPSession serves
+ *    every request on a keep-alive connection, and the old code carried the previous request's
+ *    Authorization header and query string into the next request.
+ *  - A form-encoded body is decoded into the parameters, but no longer replaces the query string.
+ * The latest NanoHTTPD release on Maven Central (2.3.1) has the query-string problem as well,
+ * so upgrading would still need these two changes.
+ */
+
 import java.io.*;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -1070,7 +1081,8 @@ public abstract class NanoHTTPD {
                 // Decode parameters from the URI
                 int qmi = uri.indexOf('?');
                 if (qmi >= 0) {
-                    decodeParms(uri.substring(qmi + 1), parms);
+                    queryParameterString = uri.substring(qmi + 1);
+                    decodeParms(queryParameterString, parms);
                     uri = decodePercent(uri.substring(0, qmi));
                 } else {
                     uri = decodePercent(uri);
@@ -1265,12 +1277,12 @@ public abstract class NanoHTTPD {
          * adds them to given Map. NOTE: this doesn't support multiple identical keys due to the simplicity of Map.
          */
         private void decodeParms(String parms, Map<String, String> p) {
+            // A form body is decoded into the parameters here too.  It must not change
+            // queryParameterString, which is set only from the URL.
             if (parms == null) {
-                queryParameterString = "";
                 return;
             }
 
-            queryParameterString = parms;
             StringTokenizer st = new StringTokenizer(parms, "&");
             while (st.hasMoreTokens()) {
                 String e = st.nextToken();

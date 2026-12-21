@@ -12,6 +12,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 
 /**
  * One NanoHTTPD session serves every request on a keep-alive connection.  The headers and the
@@ -30,6 +31,14 @@ public class KeepAliveSessionTest {
 
         @Override
         public Response serve(IHTTPSession session) {
+            // As SdWebServer does: the body is parsed before the request is handled.
+            if (session.getMethod() == Method.POST) {
+                try {
+                    session.parseBody(new HashMap<String, String>());
+                } catch (Exception e) {
+                    return new Response(Response.Status.BAD_REQUEST, "text/plain", e.toString());
+                }
+            }
             String body = "auth=" + session.getHeaders().get("authorization")
                     + " query=" + session.getQueryParameterString();
             return new Response(Response.Status.OK, "text/plain", body);
@@ -60,6 +69,21 @@ public class KeepAliveSessionTest {
             out.write(("GET /b HTTP/1.1\r\nHost: h\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
             assertEquals("auth=null query=null", readBody(in));
+        }
+    }
+
+    @Test
+    public void formBodyDoesNotReplaceTheQueryString() throws Exception {
+        try (Socket socket = new Socket("127.0.0.1", server.getListeningPort())) {
+            OutputStream out = socket.getOutputStream();
+            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            String form = "pin=123456";
+            out.write(("POST /auth/connect?x=1 HTTP/1.1\r\nHost: h\r\n"
+                    + "Content-Type: application/x-www-form-urlencoded\r\n"
+                    + "Content-Length: " + form.length() + "\r\n\r\n" + form)
+                    .getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            assertEquals("auth=null query=x=1", readBody(in));
         }
     }
 
