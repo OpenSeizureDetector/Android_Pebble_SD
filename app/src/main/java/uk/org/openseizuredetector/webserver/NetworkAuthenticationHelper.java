@@ -67,7 +67,6 @@ public class NetworkAuthenticationHelper {
 
                 JSONObject requestBody = new JSONObject();
                 requestBody.put("pin", pin);
-                requestBody.put("client", "device");
                 requestBody.put("name", Build.MODEL == null ? "" : Build.MODEL);
                 byte[] body = requestBody.toString().getBytes("UTF-8");
                 conn.getOutputStream().write(body);

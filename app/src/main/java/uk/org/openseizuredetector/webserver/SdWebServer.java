@@ -70,23 +70,6 @@ public class SdWebServer extends NanoHTTPD {
     }
 
 
-    /**
-     * Check whether the provided token string belongs to a paired remote client.
-     * @param token the token string to check
-     * @return true if the token is valid, false otherwise
-     */
-    private boolean isValidToken(String token) {
-        PairedDeviceStore store = PairedDeviceStore.getInstance(mContext);
-        PairedDeviceStore.Device browser = store.findBrowser(token);
-        if (browser == null) {
-            Log.w(TAG, "isValidToken() no paired browser matches the provided token");
-            return false;
-        }
-        store.markUsed(browser.id);
-        Log.v(TAG, "isValidToken() token matches a paired browser");
-        return true;
-    }
-
     private synchronized RequestVerifier getVerifier() {
         if (mVerifier == null) {
             mVerifier = new RequestVerifier(PairedDeviceStore.getInstance(mContext),
@@ -207,68 +190,37 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        // Extract the supplied authorization token from the request header or cookie
+        // The credential is the Authorization header.  A signed credential (see
+        // doc/NetworkDatasourcePairing.md) always contains dots, so a value with dots is checked
+        // as a device credential.  Any other value is not a credential.
         String authHeader = header.get("authorization"); // NanoHTTPD lowercases header keys
-        String token = null;
-        if (authHeader != null) {
-            // Match "Bearer <token>" case-insensitively on "Bearer"
-            if (authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
-                token = authHeader.substring(7).trim();
-            }
+        String credential = null;
+        if (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            credential = authHeader.substring(7).trim();
         }
 
-        if (token == null) {
-            String cookies = header.get("cookie");
-            if (cookies != null) {
-                String[] cookieParts = cookies.split(";");
-                for (String part : cookieParts) {
-                    String[] kv = part.split("=");
-                    if (kv.length == 2 && kv[0].trim().equalsIgnoreCase("session_token")) {
-                        token = kv[1].trim();
-                        break;
-                    }
-                }
-            }
-        }
-
-        // Check if authentication is required for this endpoint
         boolean authRequired = isAuthenticationRequired();
         Log.d(TAG, "serve() - uri=" + uri + ", isLocalhostRequest=" + isLocalhostRequest +
-                ", authRequired=" + authRequired + ", tokenProvided=" + (token != null));
-        
-        // A Network Data Source signs its requests with its pairing key.  A bearer token has no
-        // dots, so a value with dots is always treated as a signed credential.
+                ", authRequired=" + authRequired + ", credentialProvided=" + (credential != null));
+
         boolean deviceAuthorised = false;
-        if (authRequired && !isLocalhostRequest && token != null && token.indexOf('.') >= 0) {
-            Response denied = checkDeviceCredential(method, uri, session.getQueryParameterString(), token);
+        if (authRequired && !isLocalhostRequest && credential != null && credential.indexOf('.') >= 0) {
+            Response denied = checkDeviceCredential(method, uri, session.getQueryParameterString(), credential);
             if (denied != null) return denied;
             deviceAuthorised = true;
         }
 
-        // For root and index.html, check auth before rewriting URI
-        if ((uri.equals("/") || uri.equals("/index.html")) && authRequired && !isLocalhostRequest && !deviceAuthorised) {
-            Log.d(TAG, "serve() - checking auth for / or /index.html");
-            if (token == null || token.isEmpty() || !isValidToken(token)) {
-                Log.i(TAG, "Unauthenticated request to / or /index.html - returning auth form");
-                return serveAuthForm();
-            }
-            Log.d(TAG, "serve() - request to / or /index.html is authenticated");
-        }
-        
-        // For other protected endpoints, reject if not authenticated
-        if (authRequired && !isLocalhostRequest && !deviceAuthorised && (token == null || token.isEmpty() || !isValidToken(token))) {
-            if (!uri.startsWith("/auth/")) {
-                Log.i(TAG, "Unauthorized request to " + uri + " - no valid token and not from localhost");
-                Response unauthorized = new Response(
-                        Response.Status.UNAUTHORIZED,
-                        NanoHTTPD.MIME_PLAINTEXT,
-                        "Unauthorized"
-                );
-                unauthorized.addHeader("WWW-Authenticate", "Bearer");
-                return unauthorized;
-            }
-        } else {
-            Log.v(TAG, "Authorized request to " + uri + " - token is valid or request is from localhost");
+        // The page itself and its scripts contain no data, so they are served without a credential.
+        // The page shows the PIN form when it has no credential, and every data request is signed.
+        if (authRequired && !isLocalhostRequest && !deviceAuthorised && !isPublicPage(uri) && !uri.startsWith("/auth/")) {
+            Log.i(TAG, "Unauthorized request to " + uri + " - no valid credential and not from localhost");
+            Response unauthorized = new Response(
+                    Response.Status.UNAUTHORIZED,
+                    NanoHTTPD.MIME_PLAINTEXT,
+                    "Unauthorized"
+            );
+            unauthorized.addHeader("WWW-Authenticate", "Bearer");
+            return unauthorized;
         }
 
         if (uri.equals("/")) uri = "/index.html";
@@ -580,20 +532,16 @@ public class SdWebServer extends NanoHTTPD {
     }
 
     /**
-     * Handle POST /auth/connect - a remote client submits the PIN from the host's Connect screen.
+     * Handle POST /auth/connect - a remote device submits the PIN from the host's Connect screen.
      *
-     * Body {"pin": "123456"} is a web browser: it is given a browser token, returned in the JSON
-     * and in a session_token cookie.
-     *
-     * Body {"pin": "123456", "client": "device", "name": "..."} is a Network Data Source: it is
-     * given a device credential (id and key), which is the same credential QR-code pairing gives.
-     * The key is returned once, here.
+     * Body {"pin": "123456"} is a web browser.  Body {"pin": "123456", "name": "..."} is a
+     * Network Data Source.  Both get the same thing: a new paired device, with an id and a
+     * 256-bit key that they use to sign each request.  The key is returned once, here.
      *
      * Not protected - but requires valid PIN from active session.
      */
     private Response handleAuthConnectPost(IHTTPSession session) {
         String pin = null;
-        String client = "browser";
         String deviceName = null;
         String body = null;
 
@@ -612,7 +560,6 @@ public class SdWebServer extends NanoHTTPD {
             if (body != null && !body.isEmpty()) {
                 JSONObject json = new JSONObject(body);
                 pin = json.optString("pin", null);
-                client = json.optString("client", "browser");
                 deviceName = json.optString("name", null);
             } else {
                 Log.w(TAG, "handleAuthConnectPost() - Body is null or empty after parsing");
@@ -656,34 +603,22 @@ public class SdWebServer extends NanoHTTPD {
             }
         }
 
-        PairedDeviceStore store = PairedDeviceStore.getInstance(mContext);
+        String name = deviceName != null && !deviceName.trim().isEmpty()
+                ? deviceName : "Web browser " + clientIp;
         try {
-            if ("device".equals(client)) {
-                PairedDeviceStore.Offer offer = store.createActive(
-                        deviceName != null && !deviceName.isEmpty() ? deviceName : clientIp);
-                JSONObject response = new JSONObject();
-                response.put("status", "ok");
-                response.put("id", offer.device.id);
-                response.put("key", RequestSigner.b64(offer.key));
-                Response res = new Response(Response.Status.OK, "application/json", response.toString());
-                res.addHeader("Cache-Control", "no-store");
-                Log.i(TAG, "handleAuthConnectPost() - Network Data Source paired from " + clientIp);
-                return res;
-            }
-
-            String token = store.addBrowser("Web browser " + clientIp);
+            PairedDeviceStore.Offer offer = PairedDeviceStore.getInstance(mContext).createActive(name);
             JSONObject response = new JSONObject();
             response.put("status", "ok");
-            response.put("token", token);
-
+            response.put("id", offer.device.id);
+            response.put("key", RequestSigner.b64(offer.key));
             Response res = new Response(Response.Status.OK, "application/json", response.toString());
-            res.addHeader("Cache-Control", "no-cache");
-            res.addHeader("Set-Cookie", "session_token=" + token + "; Path=/; HttpOnly; SameSite=Lax");
+            res.addHeader("Cache-Control", "no-store");
+            Log.i(TAG, "handleAuthConnectPost() - device paired from " + clientIp);
             return res;
         } catch (Exception e) {
-            Log.e(TAG, "handleAuthConnectPost() - Error creating credential: " + e.toString());
+            Log.e(TAG, "handleAuthConnectPost() - Error creating device: " + e.toString());
             return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
-                    "Error creating credential: " + e.getMessage());
+                    "Error creating device: " + e.getMessage());
         }
     }
 
@@ -708,6 +643,15 @@ public class SdWebServer extends NanoHTTPD {
             return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT,
                     "Error: " + e.getMessage());
         }
+    }
+
+    /**
+     * @return true for the page, its scripts, styles and images.  These are served without a credential.
+     */
+    private static boolean isPublicPage(String uri) {
+        return uri.equals("/") || uri.equals("/index.html") || uri.equals("/logfiles.html")
+                || uri.equals("/favicon.ico") || uri.startsWith("/js/") || uri.startsWith("/css/")
+                || uri.startsWith("/img/");
     }
 
     private boolean isAuthenticationRequired() {
@@ -765,100 +709,6 @@ public class SdWebServer extends NanoHTTPD {
             Log.e(TAG, "Error retrieving " + PREF_ENABLE_REMOTE_ACCESS + ": " + e.toString());
             return true;
         }
-    }
-
-    /**
-     * Serve an HTML form asking for PIN authentication.
-     * This is shown when a remote device accesses the web page but hasn't authenticated.
-     */
-    private Response serveAuthForm() {
-        String html = "<!DOCTYPE html>\n" +
-                "<html lang=\"en\">\n" +
-                "<head>\n" +
-                "  <meta charset=\"utf-8\">\n" +
-                "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
-                "  <title>Open Seizure Detector - Authentication</title>\n" +
-                "  <style>\n" +
-                "    * { box-sizing: border-box; }\n" +
-                "    body { font-family: sans-serif; text-align: center; padding: 2rem; background: #f0f0f0; margin: 0; }\n" +
-                "    .container { max-width: 400px; margin: 0 auto; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }\n" +
-                "    h1 { color: #333; margin-top: 0; }\n" +
-                "    .form-group { margin: 1.5rem 0; }\n" +
-                "    label { display: block; margin-bottom: 0.5rem; color: #666; font-weight: 500; }\n" +
-                "    input[type=\"text\"] { padding: 0.75rem; font-size: 1.5rem; width: 100%; border: 2px solid #ddd; border-radius: 4px; text-align: center; letter-spacing: 0.2em; font-family: monospace; font-weight: bold; }\n" +
-                "    input[type=\"text\"]:focus { outline: none; border-color: #007bff; }\n" +
-                "    button { padding: 0.75rem 1.5rem; font-size: 1rem; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; width: 100%; font-weight: 600; }\n" +
-                "    button:hover { background: #0056b3; }\n" +
-                "    .error { color: #dc3545; margin-top: 1rem; display: none; }\n" +
-                "    .info { color: #666; font-size: 0.9rem; margin-top: 1.5rem; line-height: 1.6; }\n" +
-                "  </style>\n" +
-                "</head>\n" +
-                "<body>\n" +
-                "  <div class=\"container\">\n" +
-                "    <h1>Open Seizure Detector</h1>\n" +
-                "    <p>Authentication Required</p>\n" +
-                "    <div class=\"form-group\">\n" +
-                "      <label for=\"pin\">Enter PIN from host device:</label>\n" +
-                "      <input type=\"text\" id=\"pin\" placeholder=\"000000\" maxlength=\"6\" pattern=\"[0-9]{6}\" autocomplete=\"off\">\n" +
-                "    </div>\n" +
-                "    <button onclick=\"submitPin()\">Authenticate</button>\n" +
-                "    <div id=\"status\" class=\"error\"></div>\n" +
-                "    <div class=\"info\">\n" +
-                "      <strong>How to get the PIN:</strong><br/>\n" +
-                "      • Ask the host device owner<br/>\n" +
-                "      • They should click \"Connect\" in the app<br/>\n" +
-                "      • A PIN will appear on their screen<br/>\n" +
-                "      • The PIN expires after 60 seconds\n" +
-                "    </div>\n" +
-                "  </div>\n" +
-                "  <script>\n" +
-                "    function submitPin() {\n" +
-                "      var pin = document.getElementById('pin').value;\n" +
-                "      if (pin.length !== 6 || !/^[0-9]{6}$/.test(pin)) {\n" +
-                "        showError('PIN must be 6 digits');\n" +
-                "        return;\n" +
-                "      }\n" +
-                "      var xhr = new XMLHttpRequest();\n" +
-                "      xhr.open('POST', '/auth/connect', true);\n" +
-                "      xhr.setRequestHeader('Content-Type', 'application/json');\n" +
-                "      xhr.onload = function() {\n" +
-                "        if (xhr.status === 200) {\n" +
-                "          var resp = JSON.parse(xhr.responseText);\n" +
-                "          localStorage.setItem('osd_token', resp.token);\n" +
-                "          localStorage.removeItem('osd_token_expiry');\n" +
-                "          window.location.href = '/';\n" +
-                "        } else {\n" +
-                "          try {\n" +
-                "            var error = JSON.parse(xhr.responseText);\n" +
-                "            showError(error.message || 'Authentication failed');\n" +
-                "          } catch (e) {\n" +
-                "            showError('Authentication failed');\n" +
-                "          }\n" +
-                "        }\n" +
-                "      };\n" +
-                "      xhr.onerror = function() {\n" +
-                "        showError('Network error');\n" +
-                "      };\n" +
-                "      xhr.send(JSON.stringify({ pin: pin }));\n" +
-                "    }\n" +
-                "    function showError(msg) {\n" +
-                "      var status = document.getElementById('status');\n" +
-                "      status.innerText = msg;\n" +
-                "      status.style.display = 'block';\n" +
-                "    }\n" +
-                "    // Auto-focus PIN input\n" +
-                "    document.getElementById('pin').focus();\n" +
-                "    // Allow Enter key to submit\n" +
-                "    document.getElementById('pin').addEventListener('keypress', function(e) {\n" +
-                "      if (e.key === 'Enter') submitPin();\n" +
-                "    });\n" +
-                "  </script>\n" +
-                "</body>\n" +
-                "</html>";
-
-        Response res = new Response(Response.Status.UNAUTHORIZED, "text/html", html);
-        res.addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-        return res;
     }
 
 }

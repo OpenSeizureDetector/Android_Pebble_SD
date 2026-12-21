@@ -167,12 +167,53 @@ function setBattery(batteryPc) {
 // Request data from the server.
 function get_data() {
    $.ajax({url:"/data", cache:false, timeout:5000,
-           success:function(d) { fail_count = 0; process_data(d); },
-           error:function() {
+           success:function(d) { fail_count = 0; hidePairing(); process_data(d); },
+           error:function(xhr) {
                fail_count++;
-               if (fail_count >= FAIL_LIMIT) showProblem("No connection to the phone");
+               if (xhr.status === 401) {
+                   // The phone does not accept this browser's credential: pair again.
+                   showProblem("Not paired with the phone - enter the PIN shown on the phone");
+                   showPairing("This browser is not paired with the phone. Enter the 6-digit PIN shown on the phone (Remote Access - Connect).");
+               } else if (xhr.status === 403) {
+                   showProblem("Remote access is turned off on the phone");
+               } else if (fail_count >= FAIL_LIMIT) {
+                   showProblem("No connection to the phone");
+               }
            }});
 };
+
+// ---- pairing with the phone's PIN ----
+function showPairing(message) {
+   $("#pairMessage").text(message);
+   if ($("#pairPanel").prop("hidden")) {        // focus only when the panel first appears
+      $("#pairPanel").prop("hidden", false);
+      $("#pairPin").focus();
+   }
+}
+
+function hidePairing() {
+   $("#pairPanel").prop("hidden", true);
+   $("#pairError").text("");
+   $("#pairPin").val("");
+}
+
+function submit_pin() {
+   var pin = $.trim($("#pairPin").val());
+   $("#pairError").text("");
+   $("#pairButton").prop("disabled", true);
+   OsdAuth.pair(pin,
+      function() {                                  // paired: ask for data straight away
+         $("#pairButton").prop("disabled", false);
+         hidePairing();
+         get_data();
+         get_settings();
+      },
+      function(message) {
+         $("#pairButton").prop("disabled", false);
+         $("#pairError").text(message);
+      });
+   return false;
+}
 
 function process_data(dataObj) {
     //console.log("process_data");
@@ -342,6 +383,7 @@ acceptAlarm = function() {
 // NOTE:  Settings and spectrum retrieval disabled because we do not display those any more for simplicity.
 $(document).ready(function() {  
    sd_muted = 0;
+   $("#pairForm").on("submit", submit_pin);
    get_settings();
    get_data();
    //get_spectrum();

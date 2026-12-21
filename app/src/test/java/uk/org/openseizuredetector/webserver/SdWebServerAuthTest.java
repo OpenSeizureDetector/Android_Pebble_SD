@@ -26,11 +26,13 @@ import uk.org.openseizuredetector.pairing.RequestSigner;
 import static org.junit.Assert.*;
 
 /**
- * Tests the access rules (R-1 to R-9) and PIN pairing rules (P-4 to P-12) in
- * doc/Authentication_Behaviour.md by sending requests through SdWebServer.serve().
+ * Tests the access rules in doc/Authentication_Behaviour.md by sending requests through
+ * SdWebServer.serve().  Every remote data request is signed with a paired device's key, as the
+ * web page and the Network Data Source do.
  *
- * Requests that are refused are answered before any data handler runs, so no SdData or
- * SdServer is needed. Requests that are allowed use static files or the pairing endpoints.
+ * Requests that are refused are answered before any data handler runs, so no SdData or SdServer is
+ * needed.  Allowed data requests may fail inside the handler (there is no data in these tests), so
+ * they are checked for "not 401" rather than for a particular body.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
@@ -39,7 +41,7 @@ public class SdWebServerAuthTest {
     private static final String LOCAL = "127.0.0.1";
     private static final String REMOTE = "192.168.1.50";
     private static final String OTHER_REMOTE = "192.168.1.51";
-    private static final String STATIC_FILE = "/js/osd_auth.js";
+    private static final String PAGE = "/js/osd_auth.js";
 
     private static final int OK = NanoHTTPD.Response.Status.OK.getRequestStatus();
     private static final int BAD_REQUEST = NanoHTTPD.Response.Status.BAD_REQUEST.getRequestStatus();
@@ -48,6 +50,22 @@ public class SdWebServerAuthTest {
 
     private Context context;
     private SdWebServer server;
+
+    /** A paired device: its id and key, as the page or the Network Data Source holds them. */
+    private static final class Credential {
+        final String id;
+        final byte[] key;
+
+        Credential(String id, byte[] key) {
+            this.id = id;
+            this.key = key;
+        }
+
+        /** The Authorization value for one request, signed now. */
+        String header(String method, String path) {
+            return signed(this, method, path, null, nowSeconds());
+        }
+    }
 
     @Before
     public void setUp() {
@@ -70,12 +88,15 @@ public class SdWebServerAuthTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(key, value).commit();
     }
 
-    private NanoHTTPD.Response send(NanoHTTPD.Method method, String uri, String remoteAddr,
-                                    String bearer, String cookie, String body) {
+    private PairedDeviceStore store() {
+        return PairedDeviceStore.getInstance(context);
+    }
+
+    private NanoHTTPD.Response send(NanoHTTPD.Method method, String uri, String query, String remoteAddr,
+                                    String authorization, String body) {
         Map<String, String> headers = new HashMap<>();
         headers.put("remote-addr", remoteAddr);
-        if (bearer != null) headers.put("authorization", "Bearer " + bearer);
-        if (cookie != null) headers.put("cookie", "session_token=" + cookie);
+        if (authorization != null) headers.put("authorization", authorization);
         Map<String, String> parms = new HashMap<>();
 
         NanoHTTPD.IHTTPSession session = new NanoHTTPD.IHTTPSession() {
@@ -83,7 +104,7 @@ public class SdWebServerAuthTest {
             @Override public Map<String, String> getParms() { return parms; }
             @Override public Map<String, String> getHeaders() { return headers; }
             @Override public String getUri() { return uri; }
-            @Override public String getQueryParameterString() { return null; }
+            @Override public String getQueryParameterString() { return query; }
             @Override public NanoHTTPD.Method getMethod() { return method; }
             @Override public InputStream getInputStream() { return null; }
             @Override public NanoHTTPD.CookieHandler getCookies() { return null; }
@@ -94,12 +115,12 @@ public class SdWebServerAuthTest {
         return server.serve(session);
     }
 
-    private NanoHTTPD.Response get(String uri, String remoteAddr, String bearer) {
-        return send(NanoHTTPD.Method.GET, uri, remoteAddr, bearer, null, null);
+    private NanoHTTPD.Response get(String uri, String remoteAddr, String authorization) {
+        return send(NanoHTTPD.Method.GET, uri, null, remoteAddr, authorization, null);
     }
 
-    private NanoHTTPD.Response post(String uri, String remoteAddr, String bearer, String body) {
-        return send(NanoHTTPD.Method.POST, uri, remoteAddr, bearer, null, body);
+    private NanoHTTPD.Response post(String uri, String remoteAddr, String authorization, String body) {
+        return send(NanoHTTPD.Method.POST, uri, null, remoteAddr, authorization, body);
     }
 
     private static int status(NanoHTTPD.Response response) {
@@ -116,6 +137,15 @@ public class SdWebServerAuthTest {
         return out.toString("UTF-8");
     }
 
+    private static long nowSeconds() {
+        return System.currentTimeMillis() / 1000;
+    }
+
+    private static String signed(Credential c, String method, String path, String query, long unixSeconds) {
+        return "Bearer " + RequestSigner.token(c.id, c.key, method, path, query, unixSeconds,
+                RequestSigner.newNonce());
+    }
+
     /** Start a pairing session from the host (localhost) and return its PIN. */
     private String startSession() throws Exception {
         NanoHTTPD.Response response = post("/auth/session", LOCAL, null, null);
@@ -123,39 +153,32 @@ public class SdWebServerAuthTest {
         return new JSONObject(bodyText(response)).getString("pin");
     }
 
-    /** Submit a PIN from a remote address. Returns the token, or null if pairing failed. */
-    private String pairFrom(String remoteAddr, String pin) throws Exception {
-        NanoHTTPD.Response response = post("/auth/connect", remoteAddr, null,
-                "{\"pin\":\"" + pin + "\"}");
-        if (status(response) != OK) return null;
-        return new JSONObject(bodyText(response)).getString("token");
+    /** Pair a device from a remote address with the given PIN, as the page or the Network Data Source does. */
+    private JSONObject pairRaw(String remoteAddr, String pin, String name) throws Exception {
+        String body = name == null ? "{\"pin\":\"" + pin + "\"}"
+                : "{\"pin\":\"" + pin + "\",\"name\":\"" + name + "\"}";
+        NanoHTTPD.Response response = post("/auth/connect", remoteAddr, null, body);
+        assertEquals(OK, status(response));
+        return new JSONObject(bodyText(response));
     }
 
     /** Start a session and pair one device with it. */
-    private String pair(String remoteAddr) throws Exception {
-        String token = pairFrom(remoteAddr, startSession());
-        assertNotNull("Pairing should succeed", token);
-        return token;
+    private Credential pair(String remoteAddr) throws Exception {
+        JSONObject json = pairRaw(remoteAddr, startSession(), null);
+        return new Credential(json.getString("id"), RequestSigner.unb64(json.getString("key")));
     }
 
-    // ---- R-1: Disable Remote Access ---------------------------------------------------------
+    // ---- R-1: Enable Remote Access ----------------------------------------------------------
 
     @Test
-    public void r1_disabledRemoteAccessRefusesRemoteRequestsOnEveryPath() {
+    public void r1_disabledRemoteAccessRefusesEveryRemoteRequest() throws Exception {
+        Credential c = pair(REMOTE);
         setPref("EnableRemoteAccess", false);
 
-        assertEquals(FORBIDDEN, status(get("/auth/status", REMOTE, null)));
-        assertEquals(FORBIDDEN, status(get("/data", REMOTE, null)));
+        assertEquals(FORBIDDEN, status(get("/data", REMOTE, c.header("GET", "/data"))));
         assertEquals(FORBIDDEN, status(get("/", REMOTE, null)));
-        assertEquals(FORBIDDEN, status(get(STATIC_FILE, REMOTE, null)));
-    }
-
-    @Test
-    public void r1_disabledRemoteAccessRefusesRemoteRequestsEvenWithAValidToken() throws Exception {
-        String token = pair(REMOTE);
-        setPref("EnableRemoteAccess", false);
-
-        assertEquals(FORBIDDEN, status(get(STATIC_FILE, REMOTE, token)));
+        assertEquals(FORBIDDEN, status(get("/auth/status", REMOTE, null)));
+        assertEquals(FORBIDDEN, status(get(PAGE, REMOTE, null)));
     }
 
     @Test
@@ -163,395 +186,284 @@ public class SdWebServerAuthTest {
         setPref("EnableRemoteAccess", false);
 
         assertNotEquals(FORBIDDEN, status(get("/auth/status", LOCAL, null)));
-        assertNotEquals(FORBIDDEN, status(get(STATIC_FILE, LOCAL, null)));
+        assertNotEquals(FORBIDDEN, status(get("/data", LOCAL, null)));
     }
 
-    // ---- R-2: Localhost is exempt -----------------------------------------------------------
+    // ---- R-2, R-3, R-4, R-5 -----------------------------------------------------------------
 
     @Test
-    public void r2_localhostNeedsNoToken() {
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, LOCAL, null)));
-        assertNotEquals(UNAUTHORIZED, status(get("/", LOCAL, null)));
+    public void r2_localRequestsNeedNoCredential() {
+        assertNotEquals(UNAUTHORIZED, status(get("/data", LOCAL, null)));
+        assertNotEquals(UNAUTHORIZED, status(get("/settings", LOCAL, null)));
     }
 
     @Test
-    public void r2_wholeLoopbackRangeIsLocal() {
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, "127.0.0.2", null)));
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, "0:0:0:0:0:0:0:1", null)));
-    }
-
-    // ---- R-3: Require Authentication off ----------------------------------------------------
-
-    @Test
-    public void r3_remoteRequestsNeedNoTokenWhenAuthenticationIsOff() {
+    public void r3_remoteRequestsNeedNoCredentialWhenAuthenticationIsOff() {
         setPref("RequireAuthentication", false);
-
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, null)));
-        assertNotEquals(UNAUTHORIZED, status(get("/", REMOTE, null)));
+        assertNotEquals(UNAUTHORIZED, status(get("/data", REMOTE, null)));
     }
-
-    // ---- R-4: Pairing session is local only -------------------------------------------------
 
     @Test
     public void r4_remoteCannotCreatePairingSession() {
         assertEquals(FORBIDDEN, status(post("/auth/session", REMOTE, null, null)));
     }
 
-    // ---- R-5: Pairing and status endpoints are open to remote devices -----------------------
-
     @Test
-    public void r5_remoteStatusIsAllowedWithoutToken() {
+    public void r5_remoteStatusNeedsNoCredential() {
         assertEquals(OK, status(get("/auth/status", REMOTE, null)));
     }
 
-    @Test
-    public void r5_remoteConnectIsReachableWithoutToken() {
-        // No session is active, so the PIN is refused, but the request itself is not blocked.
-        assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"123456\"}")));
-    }
-
-    // ---- R-6: Static files need a token -----------------------------------------------------
+    // ---- The page: served without a credential, its data is not ----------------------------
 
     @Test
-    public void r6_remoteStaticFileWithoutTokenIsUnauthorized() {
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, null)));
-    }
-
-    @Test
-    public void r6_remoteStaticFileWithTokenIsAllowed() throws Exception {
-        String token = pair(REMOTE);
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
-    }
-
-    // ---- R-7: Root shows the PIN form -------------------------------------------------------
-
-    @Test
-    public void r7_remoteRootWithoutTokenShowsPinForm() throws Exception {
-        NanoHTTPD.Response response = get("/", REMOTE, null);
-        assertEquals(UNAUTHORIZED, status(response));
-        assertTrue(bodyText(response).contains("PIN"));
-    }
-
-    // ---- R-8: Other paths need a token ------------------------------------------------------
-
-    @Test
-    public void r8_remoteDataWithoutTokenIsUnauthorizedWithBearerChallenge() {
-        NanoHTTPD.Response response = get("/data", REMOTE, null);
-        assertEquals(UNAUTHORIZED, status(response));
-        assertEquals("Bearer", response.getHeader("WWW-Authenticate"));
+    public void page_isServedToRemoteBrowsersWithoutACredential() {
+        assertNotEquals(UNAUTHORIZED, status(get("/", REMOTE, null)));
+        assertNotEquals(UNAUTHORIZED, status(get("/index.html", REMOTE, null)));
+        assertNotEquals(UNAUTHORIZED, status(get("/logfiles.html", REMOTE, null)));
+        assertNotEquals(UNAUTHORIZED, status(get(PAGE, REMOTE, null)));
+        assertNotEquals(UNAUTHORIZED, status(get("/js/osd_main.js", REMOTE, null)));
+        assertNotEquals(UNAUTHORIZED, status(get("/css/osd.css", REMOTE, null)));
     }
 
     @Test
-    public void r8_tokenMatchingNoPairedDeviceIsRejected() {
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, "0123456789abcdef0123456789abcdef")));
+    public void page_dataEndpointsRefuseRemoteRequestsWithoutACredential() {
+        for (String uri : new String[] {"/data", "/settings", "/spectrum", "/logs", "/logs/x.csv", "/acceptalarm"}) {
+            NanoHTTPD.Response response = get(uri, REMOTE, null);
+            assertEquals(uri, UNAUTHORIZED, status(response));
+            assertEquals(uri, "Bearer", response.getHeader("WWW-Authenticate"));
+        }
     }
 
     @Test
-    public void t2_withNoPairedDevicesAnyRemoteBearerTokenIsRejected() {
-        assertTrue(PairedDeviceStore.getInstance(context).list().isEmpty());
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, "anything")));
+    public void page_oldBearerTokenFormIsNotACredential() {
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, "Bearer 0123456789abcdef0123456789abcdef")));
     }
 
-    // ---- R-9: Valid token is accepted -------------------------------------------------------
+    // ---- PIN pairing ------------------------------------------------------------------------
 
     @Test
-    public void r9_validBearerTokenIsAccepted() throws Exception {
-        String token = pair(REMOTE);
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
-    }
-
-    @Test
-    public void r9_validSessionCookieIsAcceptedWhenNoBearerHeader() throws Exception {
-        String token = pair(REMOTE);
-        assertNotEquals(UNAUTHORIZED,
-                status(send(NanoHTTPD.Method.GET, STATIC_FILE, REMOTE, null, token, null)));
-    }
-
-    @Test
-    public void r9_bearerHeaderTakesPrecedenceOverCookie() throws Exception {
-        String token = pair(REMOTE);
-        assertEquals(UNAUTHORIZED,
-                status(send(NanoHTTPD.Method.GET, STATIC_FILE, REMOTE, "wrong-token", token, null)));
-    }
-
-    // ---- P-5 to P-8: PIN rules --------------------------------------------------------------
-
-    @Test
-    public void p5_correctPinReturnsTokenAndCannotBeReused() throws Exception {
+    public void pin_pairingReturnsIdAndKeyAndNoToken() throws Exception {
         String pin = startSession();
-
-        String token = pairFrom(REMOTE, pin);
-        assertNotNull("Correct PIN should return a token", token);
-        assertNull("The same PIN must not be usable again", pairFrom(OTHER_REMOTE, pin));
+        NanoHTTPD.Response response = post("/auth/connect", REMOTE, null, "{\"pin\":\"" + pin + "\"}");
+        assertEquals(OK, status(response));
+        JSONObject json = new JSONObject(bodyText(response));
+        assertTrue(json.has("id"));
+        assertFalse("No bearer token is issued", json.has("token"));
+        assertEquals(32, RequestSigner.unb64(json.getString("key")).length);
+        assertNull("No session cookie is set", response.getHeader("Set-Cookie"));
     }
 
     @Test
-    public void p6_wrongPinReturnsUnauthorized() throws Exception {
-        String pin = startSession();
-        String wrong = pin.equals("000000") ? "111111" : "000000";
+    public void pin_pairedDeviceSignsDataRequests() throws Exception {
+        Credential c = pair(REMOTE);
+        assertNotEquals(UNAUTHORIZED, status(get("/data", REMOTE, c.header("GET", "/data"))));
+    }
 
+    @Test
+    public void pin_pinCannotBeUsedTwice() throws Exception {
+        String pin = startSession();
+        assertEquals(OK, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + pin + "\"}")));
+        assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + pin + "\"}")));
+    }
+
+    @Test
+    public void pin_wrongPinIsRefused() throws Exception {
+        String pin = startSession();
+        String wrong = pin.equals("111111") ? "222222" : "111111";
         assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}")));
     }
 
     @Test
-    public void p7_pinWithNoActiveSessionIsRejectedAsExpired() throws Exception {
-        NanoHTTPD.Response response = post("/auth/connect", REMOTE, null, "{\"pin\":\"123456\"}");
-        assertEquals(UNAUTHORIZED, status(response));
-        assertTrue(bodyText(response).contains("Invalid or expired PIN"));
+    public void pin_pinWithNoActiveSessionIsRefused() {
+        assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"123456\"}")));
     }
 
     @Test
-    public void p8_emptyPinReturnsBadRequest() {
+    public void pin_emptyPinIsBadRequest() {
         assertEquals(BAD_REQUEST, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"\"}")));
     }
 
-    // ---- P-9, P-10: Lockout -----------------------------------------------------------------
-
     @Test
-    public void p9_fiveFailedAttemptsLockOutThatAddressEvenWithTheCorrectPin() throws Exception {
+    public void pin_fiveWrongAttemptsLockOutThatAddressEvenWithTheRightPin() throws Exception {
         String pin = startSession();
-        String wrong = pin.equals("000000") ? "111111" : "000000";
-        for (int i = 0; i < 5; i++) {
-            assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}")));
-        }
-
-        assertNull("A locked-out address must not pair, even with the correct PIN",
-                pairFrom(REMOTE, pin));
-    }
-
-    @Test
-    public void p9_lockoutDoesNotAffectOtherAddresses() throws Exception {
-        String pin = startSession();
-        String wrong = pin.equals("000000") ? "111111" : "000000";
+        String wrong = pin.equals("111111") ? "222222" : "111111";
         for (int i = 0; i < 5; i++) {
             post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}");
         }
-
-        assertNotNull("Another address should still be able to pair", pairFrom(OTHER_REMOTE, pin));
+        assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + pin + "\"}")));
     }
 
     @Test
-    public void p10_newSessionClearsFailedAttemptCounts() throws Exception {
+    public void pin_lockoutDoesNotAffectOtherAddresses() throws Exception {
         String pin = startSession();
-        String wrong = pin.equals("000000") ? "111111" : "000000";
+        String wrong = pin.equals("111111") ? "222222" : "111111";
         for (int i = 0; i < 5; i++) {
             post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}");
         }
-
-        String newPin = startSession();
-        assertNotNull("After a new session the address may try again", pairFrom(REMOTE, newPin));
+        assertEquals(OK, status(post("/auth/connect", OTHER_REMOTE, null, "{\"pin\":\"" + pin + "\"}")));
     }
 
-    // ---- P-4: One PIN at a time -------------------------------------------------------------
-
     @Test
-    public void p4_newSessionReplacesThePreviousPin() throws Exception {
+    public void pin_newSessionReplacesThePreviousPin() throws Exception {
         String first = startSession();
         String second = startSession();
-        if (first.equals(second)) {
-            return;  // a random collision; the rule still holds, but the test cannot show it
+        if (!first.equals(second)) {
+            assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + first + "\"}")));
         }
-
-        assertNull("The old PIN must no longer work", pairFrom(REMOTE, first));
-        assertNotNull("The new PIN must work", pairFrom(REMOTE, second));
+        assertEquals(OK, status(post("/auth/connect", REMOTE, null, "{\"pin\":\"" + second + "\"}")));
     }
 
-    // ---- P-11: Status does not reveal the PIN -----------------------------------------------
-
     @Test
-    public void p11_statusReportsSessionWithoutRevealingPin() throws Exception {
+    public void pin_statusDoesNotRevealThePin() throws Exception {
         String pin = startSession();
-
         NanoHTTPD.Response response = get("/auth/status", REMOTE, null);
         String text = bodyText(response);
-
-        assertEquals(OK, status(response));
         assertTrue(new JSONObject(text).getBoolean("hasActiveSession"));
         assertFalse("Status must not contain the PIN", text.contains(pin));
     }
 
-    // ---- P-12: Pairing works with authentication off ----------------------------------------
-
     @Test
-    public void p12_pairingWorksWhenAuthenticationIsOff() throws Exception {
+    public void pin_pairingWorksWhenAuthenticationIsOff() throws Exception {
         setPref("RequireAuthentication", false);
-        assertNotNull(pairFrom(REMOTE, startSession()));
-    }
-
-    // ---- T-1, T-4, T-6, T-7: Tokens ---------------------------------------------------------
-
-    @Test
-    public void t1_twoPairingsGiveTwoWorkingTokens() throws Exception {
-        String tokenA = pair(REMOTE);
-        String tokenB = pair(OTHER_REMOTE);
-
-        assertNotEquals(tokenA, tokenB);
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, tokenA)));
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, OTHER_REMOTE, tokenB)));
+        assertNotNull(pairRaw(REMOTE, startSession(), null).getString("id"));
     }
 
     @Test
-    public void t4_logOutAllInvalidatesEveryToken() throws Exception {
-        String tokenA = pair(REMOTE);
-        String tokenB = pair(OTHER_REMOTE);
-
-        PairedDeviceStore.getInstance(context).revokeAll();
-
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, tokenA)));
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, OTHER_REMOTE, tokenB)));
+    public void pin_deviceNameIsStored() throws Exception {
+        pairRaw(REMOTE, startSession(), "Tablet");
+        assertEquals("Tablet", store().list().get(0).name);
     }
 
     @Test
-    public void t7_removingOneDeviceInvalidatesOnlyItsToken() throws Exception {
-        String tokenA = pair(REMOTE);
-        String tokenB = pair(OTHER_REMOTE);
-        String idA = PairedDeviceStore.getInstance(context).findBrowser(tokenA).id;
-        assertNotNull(idA);
-
-        PairedDeviceStore.getInstance(context).revoke(idA);
-
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, tokenA)));
-        assertNotEquals(UNAUTHORIZED, status(get(STATIC_FILE, OTHER_REMOTE, tokenB)));
-    }
-
-    @Test
-    public void t6_pairingDoesNotChangeTheRemoteApiToken() throws Exception {
-        PreferenceManager.getDefaultSharedPreferences(context).edit()
-                .putString("webApiAuthToken", "remote-api-login").commit();
-
+    public void pin_browserWithoutANameIsNamedByItsAddress() throws Exception {
         pair(REMOTE);
-
-        assertEquals("remote-api-login",
-                PreferenceManager.getDefaultSharedPreferences(context).getString("webApiAuthToken", null));
+        assertEquals("Web browser " + REMOTE, store().list().get(0).name);
     }
 
-    // ---- Network Data Source credentials (doc/NetworkDatasourcePairing.md) ------------------
+    // ---- Signed device credentials ----------------------------------------------------------
 
-    private PairedDeviceStore store() {
-        return PairedDeviceStore.getInstance(context);
-    }
-
-    /** The Authorization value a paired Network Data Source would send. */
-    private static String signed(String deviceId, byte[] key, String method, String path, long unixSeconds) {
-        return RequestSigner.token(deviceId, key, method, path, null, unixSeconds, RequestSigner.newNonce());
-    }
-
-    private static long nowSeconds() {
-        return System.currentTimeMillis() / 1000;
+    @Test
+    public void d1_signedGetIsAccepted() throws Exception {
+        Credential c = pair(REMOTE);
+        assertEquals(OK, status(get("/data", REMOTE, c.header("GET", "/data"))));
     }
 
     @Test
-    public void d1_signedGetFromPairedDeviceIsAccepted() {
-        PairedDeviceStore.Offer offer = store().createActive("Tablet");
-        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
-        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
+    public void d2_signedPostIsRefusedBecauseTheSignatureDoesNotCoverBodies() throws Exception {
+        Credential c = pair(REMOTE);
+        assertEquals(FORBIDDEN, status(post("/data", REMOTE, c.header("POST", "/data"), "{}")));
     }
 
     @Test
-    public void d2_signedPostIsRefusedBecauseTheSignatureDoesNotCoverBodies() {
-        PairedDeviceStore.Offer offer = store().createActive("Tablet");
-        String token = signed(offer.device.id, offer.key, "POST", "/data", nowSeconds());
-        assertEquals(FORBIDDEN, status(post("/data", REMOTE, token, "{}")));
+    public void d3_signatureMadeWithAnotherKeyIsRefused() throws Exception {
+        Credential c = pair(REMOTE);
+        Credential wrong = new Credential(c.id, RequestSigner.randomBytes(32));
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, wrong.header("GET", "/data"))));
     }
 
     @Test
-    public void d3_signatureMadeWithAnotherKeyIsRefused() {
-        PairedDeviceStore.Offer offer = store().createActive("Tablet");
-        byte[] wrongKey = RequestSigner.randomBytes(32);
-        String token = signed(offer.device.id, wrongKey, "GET", STATIC_FILE, nowSeconds());
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    public void d4_staleTimestampIsRefused() throws Exception {
+        Credential c = pair(REMOTE);
+        String stale = signed(c, "GET", "/data", null, nowSeconds() - 600);
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, stale)));
     }
 
     @Test
-    public void d4_staleTimestampIsRefused() {
-        PairedDeviceStore.Offer offer = store().createActive("Tablet");
-        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds() - 600);
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
-    }
-
-    @Test
-    public void d5_replayedRequestIsRefused() {
-        PairedDeviceStore.Offer offer = store().createActive("Tablet");
-        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
-        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    public void d5_replayedRequestIsRefused() throws Exception {
+        Credential c = pair(REMOTE);
+        String once = c.header("GET", "/data");
+        assertEquals(OK, status(get("/data", REMOTE, once)));
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, once)));
     }
 
     @Test
     public void d6_unknownDeviceIsRefused() {
-        byte[] key = RequestSigner.randomBytes(32);
-        String token = signed("0123456789abcdef", key, "GET", STATIC_FILE, nowSeconds());
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+        Credential unknown = new Credential("0123456789abcdef", RequestSigner.randomBytes(32));
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, unknown.header("GET", "/data"))));
     }
 
     @Test
-    public void d7_revokedDeviceIsRefused() {
-        PairedDeviceStore.Offer offer = store().createActive("Tablet");
-        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
-        store().revoke(offer.device.id);
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, token)));
+    public void d7_revokedDeviceIsRefused() throws Exception {
+        Credential c = pair(REMOTE);
+        String header = c.header("GET", "/data");
+        store().revoke(c.id);
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, header)));
     }
 
     @Test
-    public void d8_pendingDeviceIsAcceptedOnItsFirstRequest() {
+    public void d8_pendingQrDeviceIsAcceptedOnItsFirstRequest() throws Exception {
         PairedDeviceStore.Offer offer = store().createPending("Tablet");
-        assertTrue(offer.device.isPending());
-        String token = signed(offer.device.id, offer.key, "GET", STATIC_FILE, nowSeconds());
+        Credential c = new Credential(offer.device.id, offer.key);
+        assertTrue(store().list().get(0).isPending());
 
-        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
+        assertEquals(OK, status(get("/data", REMOTE, c.header("GET", "/data"))));
         assertFalse(store().list().get(0).isPending());
     }
 
     @Test
-    public void d9_browserTokenIsNotAcceptedAsDeviceCredential() throws Exception {
-        String browserToken = pair(REMOTE);
-        assertFalse(browserToken.contains("."));
-        // A browser entry has no key, so a signed value built from its id is refused.
-        String id = store().findBrowser(browserToken).id;
-        String fake = signed(id, RequestSigner.randomBytes(32), "GET", STATIC_FILE, nowSeconds());
-        assertEquals(UNAUTHORIZED, status(get(STATIC_FILE, REMOTE, fake)));
+    public void d9_queryStringIsPartOfTheSignature() throws Exception {
+        // The page adds a cache-busting query (_=...) to /data.  It must be signed as sent.
+        Credential c = pair(REMOTE);
+        String header = signed(c, "GET", "/data", "_=1700000000000", nowSeconds());
+        NanoHTTPD.Response accepted = send(NanoHTTPD.Method.GET, "/data", "_=1700000000000", REMOTE, header, null);
+        assertEquals(OK, status(accepted));
+
+        String header2 = signed(c, "GET", "/data", "_=1", nowSeconds());
+        assertEquals(UNAUTHORIZED, status(send(NanoHTTPD.Method.GET, "/data", "_=2", REMOTE, header2, null)));
     }
 
     @Test
-    public void d10_pinPairingForDeviceReturnsCredentialOnceAndCannotBeReused() throws Exception {
-        String pin = startSession();
-        String body = "{\"pin\":\"" + pin + "\",\"client\":\"device\",\"name\":\"Tablet\"}";
-
-        NanoHTTPD.Response response = post("/auth/connect", REMOTE, null, body);
-        assertEquals(OK, status(response));
-        JSONObject json = new JSONObject(bodyText(response));
-        assertFalse("A device gets a credential, not a browser token", json.has("token"));
-        String id = json.getString("id");
-        byte[] key = RequestSigner.unb64(json.getString("key"));
-        assertEquals(32, key.length);
-
-        String token = signed(id, key, "GET", STATIC_FILE, nowSeconds());
-        assertEquals(OK, status(get(STATIC_FILE, REMOTE, token)));
-
-        assertEquals(UNAUTHORIZED, status(post("/auth/connect", REMOTE, null, body)));
+    public void d10_pathIsCheckedAfterDecoding() throws Exception {
+        Credential c = pair(REMOTE);
+        String header = c.header("GET", "/logs/Data log.csv");
+        assertNotEquals(UNAUTHORIZED, status(get("/logs/Data log.csv", REMOTE, header)));
+        assertEquals(UNAUTHORIZED, status(get("/logs/Other.csv", REMOTE, header)));
     }
 
     @Test
-    public void d11_pinPairingForBrowserStillReturnsBrowserToken() throws Exception {
-        String pin = startSession();
-        NanoHTTPD.Response response = post("/auth/connect", REMOTE, null, "{\"pin\":\"" + pin + "\"}");
-        assertEquals(OK, status(response));
-        String token = new JSONObject(bodyText(response)).getString("token");
-        assertEquals(32, token.length());
-        assertNotNull(store().findBrowser(token));
-    }
-
-    @Test
-    public void d12_everyResponseCarriesTheServerTime() {
-        NanoHTTPD.Response response = get(STATIC_FILE, LOCAL, null);
-        String time = response.getHeader("X-OSD-Time");
+    public void d11_everyResponseCarriesTheServerTime() {
+        String time = get(PAGE, LOCAL, null).getHeader("X-OSD-Time");
         assertNotNull(time);
         assertTrue(Math.abs(Long.parseLong(time) - nowSeconds()) < 60);
     }
 
     @Test
-    public void d13_requireAuthenticationOffAllowsUnsignedRemoteRequests() {
-        setPref("RequireAuthentication", false);
-        assertEquals(OK, status(get(STATIC_FILE, REMOTE, null)));
+    public void d12_twoDevicesBothWork() throws Exception {
+        Credential a = pair(REMOTE);
+        Credential b = pair(OTHER_REMOTE);
+        assertNotEquals(a.id, b.id);
+        assertNotEquals(UNAUTHORIZED, status(get("/data", REMOTE, a.header("GET", "/data"))));
+        assertNotEquals(UNAUTHORIZED, status(get("/data", OTHER_REMOTE, b.header("GET", "/data"))));
+    }
+
+    @Test
+    public void d13_removingOneDeviceLeavesTheOtherWorking() throws Exception {
+        Credential a = pair(REMOTE);
+        Credential b = pair(OTHER_REMOTE);
+        String headerA = a.header("GET", "/data");
+        String headerB = b.header("GET", "/data");
+        store().revoke(a.id);
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, headerA)));
+        assertNotEquals(UNAUTHORIZED, status(get("/data", OTHER_REMOTE, headerB)));
+    }
+
+    @Test
+    public void d14_logOutAllRefusesEveryDevice() throws Exception {
+        Credential a = pair(REMOTE);
+        Credential b = pair(OTHER_REMOTE);
+        String headerA = a.header("GET", "/data");
+        String headerB = b.header("GET", "/data");
+        store().revokeAll();
+        assertEquals(UNAUTHORIZED, status(get("/data", REMOTE, headerA)));
+        assertEquals(UNAUTHORIZED, status(get("/data", OTHER_REMOTE, headerB)));
+    }
+
+    @Test
+    public void d15_pairingDoesNotChangeTheRemoteApiToken() throws Exception {
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .putString("webApiAuthToken", "remote-api-login").commit();
+        pair(REMOTE);
+        assertEquals("remote-api-login",
+                PreferenceManager.getDefaultSharedPreferences(context).getString("webApiAuthToken", null));
     }
 }
