@@ -839,6 +839,9 @@ public abstract class NanoHTTPD {
         private Map<String, String> headers;
         private CookieHandler cookies;
         private String queryParameterString;
+        // The address of the connection.  One session serves every request on a keep-alive
+        // connection, so the per-request values below must be reset for each request.
+        private String remoteAddress;
 
         public HTTPSession(TempFileManager tempFileManager, InputStream inputStream, OutputStream outputStream) {
             this.tempFileManager = tempFileManager;
@@ -850,11 +853,11 @@ public abstract class NanoHTTPD {
             this.tempFileManager = tempFileManager;
             this.inputStream = new PushbackInputStream(inputStream, BUFSIZE);
             this.outputStream = outputStream;
-            String remoteIp = inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress() ? "127.0.0.1" : inetAddress.getHostAddress().toString();
+            remoteAddress = inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress() ? "127.0.0.1" : inetAddress.getHostAddress().toString();
             headers = new HashMap<String, String>();
 
-            headers.put("remote-addr", remoteIp);
-            headers.put("http-client-ip", remoteIp);
+            headers.put("remote-addr", remoteAddress);
+            headers.put("http-client-ip", remoteAddress);
         }
 
         @Override
@@ -895,9 +898,14 @@ public abstract class NanoHTTPD {
                     inputStream.unread(buf, splitbyte, rlen - splitbyte);
                 }
 
+                // Start each request with no headers from the previous one on this connection,
+                // so that an old Authorization header cannot be applied to a new request.
                 parms = new HashMap<String, String>();
-                if(null == headers) {
-                    headers = new HashMap<String, String>();
+                queryParameterString = null;
+                headers = new HashMap<String, String>();
+                if (remoteAddress != null) {
+                    headers.put("remote-addr", remoteAddress);
+                    headers.put("http-client-ip", remoteAddress);
                 }
 
                 // Create a BufferedReader for parsing the header.
