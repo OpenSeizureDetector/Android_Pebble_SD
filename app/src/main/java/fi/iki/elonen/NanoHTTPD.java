@@ -914,10 +914,6 @@ public abstract class NanoHTTPD {
                 parms = new HashMap<String, String>();
                 queryParameterString = null;
                 headers = new HashMap<String, String>();
-                if (remoteAddress != null) {
-                    headers.put("remote-addr", remoteAddress);
-                    headers.put("http-client-ip", remoteAddress);
-                }
 
                 // Create a BufferedReader for parsing the header.
                 BufferedReader hin = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(buf, 0, rlen)));
@@ -925,6 +921,15 @@ public abstract class NanoHTTPD {
                 // Decode the header into parms and header java properties
                 Map<String, String> pre = new HashMap<String, String>();
                 decodeHeader(hin, pre, parms, headers);
+
+                // The address of the connection is set AFTER the request's own headers are decoded,
+                // so that a "Remote-Addr: 127.0.0.1" header sent by a client cannot replace it.
+                // SdWebServer treats requests from 127.0.0.1 as coming from this device and lets
+                // them through without authentication.
+                if (remoteAddress != null) {
+                    headers.put("remote-addr", remoteAddress);
+                    headers.put("http-client-ip", remoteAddress);
+                }
 
                 method = Method.lookup(pre.get("method"));
                 if (method == null) {
