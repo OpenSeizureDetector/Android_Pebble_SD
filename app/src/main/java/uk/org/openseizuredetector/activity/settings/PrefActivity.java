@@ -1421,6 +1421,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                                     .setPositiveButton("OK", null)
                                     .show();
                         }
+                    } else {
+                        Log.i(TAG,"No ML Models Installed - Installing recommended model");
+                        startBasicModeMlSetup();
                     }
                 }
             }
