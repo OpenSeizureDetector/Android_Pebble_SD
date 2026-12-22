@@ -105,6 +105,10 @@
         <activity android:name=".activity.events.EditEventActivity" />
         <activity android:name=".activity.remote.RemoteDbActivity" />
         <activity android:name=".activity.events.ReportSeizureActivity" />
+        <activity
+            android:name=".activity.main.ConnectActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
 
         <receiver
             android:name=".utils.BootBroadcastReceiver"

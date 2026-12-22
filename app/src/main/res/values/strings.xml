@@ -2,10 +2,8 @@
 <resources>
     <string name="app_name">OpenSeizureDetector</string>
     <string name="changelog">
-        &lt;b>V5.2: CHANGES IN THIS VERSION&lt;/b>&lt;br/>
-        <br/>       - Added prompt to update PineTime Firmware when a new version is available.
-        <br/>       - Added the ability to search for another OSD device to simplify Network Datasource setup (Issue #366)
-        <br/>       - Added Customisable Advanced Mode screen.
+        &lt;b>V5.3: CHANGES IN THIS VERSION&lt;/b>&lt;br/>
+        <br/>       - Improved security of the remote access (network datasource and web page) facility (Issue #345).
         &lt;br/>
         &lt;br/> See CHANGELOG.md at https://github.com/OpenSeizureDetector/Android_Pebble_SD for details.
     </string>
@@ -705,13 +703,14 @@
     <string name="onboarding_network_config_title">Configure Network Connection</string>
     <string name="onboarding_network_config_about_title">About Network Mode:</string>
     <string name="onboarding_network_config_description">• Connects to another device running OpenSeizureDetector to generate Alarm and Warning Notifications\n\n• This device will receive alarm notifications from the remote device\n\n• Both devices must be on the same WiFi network\n\n• Useful if you can not hear the main OpenSeizureDevice alarms from another part of the house</string>
-    <string name="onboarding_network_config_find_device">To find the remote device\'s IP address, look on the \'System\' tab of the main OpenSeizureDetector screen for\n\'Access Server at: http://xxx.xxx.xxx.xxx:8080\',\nor check your router\'s client list.</string>
+    <string name="_onboarding_network_config_find_device">To find the remote device\'s IP address, look on the \'System\' tab of the main OpenSeizureDetector screen for\n\'Access Server at: http://xxx.xxx.xxx.xxx:8080\',\nor check your router\'s client list.</string>
     <string name="onboarding_network_config_ip_label">Remote Device IP Address</string>
     <string name="onboarding_network_config_ip_hint">192.168.1.100</string>
     <string name="onboarding_network_config_validation_prompt">Enter the IP address of the OpenSeizureDetector device above</string>
     <string name="onboarding_network_config_retry_btn">Retry Validation</string>
-
-    <!-- Onboarding Other Configuration Fragment -->
+    <string name="onboarding_network_config_authenticate_btn">Authenticate</string>
+    <string name="onboarding_network_config_auth_required">Authentication is required for this server.</string>
+    <string name="onboarding_network_config_find_device">Find my OSD phone on the network</string>
     <string name="onboarding_other_config_title">Data Source Configuration</string>
     <string name="onboarding_other_config_subtitle">Complete your setup in Settings</string>
     <string name="onboarding_other_config_needed_title">Additional Configuration Needed</string>
@@ -1060,6 +1059,14 @@
     <string name="local_network_open_settings">Open settings</string>
     <string name="local_network_not_now">Not now</string>
     <string name="local_network_permission_warning">Waiting for local network permission…</string>
+    <string name="dismiss_button">Dismiss</string>
+    <string name="connect_to_remote">Connect (PIN for Remote Access)</string>
+    <string name="error_starting_connect_activity">Error starting Connect activity</string>
+    <string name="require_authentication">Require Authentication</string>
+    <string name="require_authentication_summary">Require Authentication for Remote Access (Network Datasource and web interface)</string>
+    <string name="remote_access_category">Remote Access</string>
+    <string name="remote_access_summary">Require authentication, disable access and manage paired devices</string>
+    <string name="remote_connect_summary">Show a PIN to pair a remote device</string>
     <!-- Message of the day -->
     <string name="motd_info_desc">Information available. Tap to read.</string>
     <string name="motd_security_desc">Security notice available. Tap to read.</string>
@@ -1071,4 +1078,46 @@
     <string name="motd_dismiss">Dismiss security notice</string>
     <string name="motd_pref_title">Show OSD messages</string>
     <string name="motd_pref_summary">About once a day, check osdapi.org.uk for information and security notices. The server can see your IP address and language, but nothing else is sent.</string>
+    <!-- Paired-device security for the Network Datasource (QR code pairing) -->
+    <string name="enable_remote_access_title">Enable Remote Access</string>
+    <string name="enable_remote_access_summary">Allow other devices (web browsers and Network Data Sources) to connect to this phone. Turn off to refuse every connection from another device. This phone is not affected.</string>
+    <string name="pair_add_pref_title">Add a phone</string>
+    <string name="pair_add_pref_summary">Show a QR code that another phone scans to pair with this one.</string>
+    <string name="pair_manage_pref_title">Paired phones</string>
+    <string name="pair_manage_pref_summary">See which phones are paired and remove any you no longer trust.</string>
+    <string name="pair_add_title">Add a phone</string>
+    <string name="pair_add_message">Give the other phone a name so you can recognise it later. A QR code is shown next; scan it with the other phone within 10 minutes. Only show it to the person you want to pair, and not in a place where it can be photographed.</string>
+    <string name="pair_device_name_hint">For example: Anna\'s phone</string>
+    <string name="pair_no_wifi">This phone has no Wi-Fi network address. Connect to the Wi-Fi network first, then try again.</string>
+    <string name="pair_qr_failed">Could not create the QR code.</string>
+    <string name="pair_show_title">Pair \"%1$s\"</string>
+    <string name="pair_waiting">On the other phone: Settings - Data Source - Pair with server - Scan QR code. Waiting…</string>
+    <string name="pair_success">Paired. You can close this window.</string>
+    <string name="pair_manual_code">If the other phone cannot scan, type this code in instead:\n%1$s</string>
+    <string name="pair_done">Done</string>
+    <string name="pair_cancel_pairing">Cancel pairing</string>
+    <string name="pair_devices_title">Paired phones</string>
+    <string name="pair_devices_none">No phones are paired.</string>
+    <string name="pair_state_pending">Waiting for first connection</string>
+    <string name="pair_state_never_seen">Paired, not connected yet</string>
+    <string name="pair_state_last_seen">Last connected %1$s</string>
+    <string name="pair_revoke">Remove</string>
+    <string name="pair_revoke_all">Remove all</string>
+    <string name="pair_revoke_confirm">Remove \"%1$s\"? It will not be able to connect until it is paired again.</string>
+    <string name="pair_revoke_all_confirm">Remove all paired phones? They will not be able to connect until they are paired again.</string>
+    <string name="pair_with_server_title">Pair with server</string>
+    <string name="pair_with_server_summary_unpaired">Not paired. Needed if the transmitting phone is set to only allow paired phones: scan the QR code shown there.</string>
+    <string name="pair_with_server_summary_paired">Paired with %1$s</string>
+    <string name="pair_unnamed_server">the transmitting phone</string>
+    <string name="pair_option_scan">Scan QR code</string>
+    <string name="pair_option_type">Type the code in</string>
+    <string name="pair_option_remove">Remove pairing</string>
+    <string name="pair_scan_failed">Could not scan. You can type the code in instead.</string>
+    <string name="pair_type_hint">osdpair://…</string>
+    <string name="pair_invalid_code">That is not a valid OSD pairing code.</string>
+    <string name="pair_confirm_title">Pair with this phone?</string>
+    <string name="pair_confirm_message">Receive data from \"%1$s\" at %2$s. Only continue if this is your own transmitting phone and the code was shown on its screen.</string>
+    <string name="pair_confirm_ok">Pair</string>
+    <string name="pair_done_toast">Paired. This phone will now use the transmitting phone\'s address.</string>
+    <string name="pair_remove_confirm">Remove the pairing? This phone will not be able to connect to a transmitter that only allows paired phones.</string>
 </resources>

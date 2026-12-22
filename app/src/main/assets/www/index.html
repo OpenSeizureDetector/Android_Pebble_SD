@@ -8,12 +8,14 @@
   <meta name="theme-color" content="#0d1626">
   <title>Open Seizure Detector</title>
 
+  <!-- Load authentication module FIRST to enable token caching and injection -->
+  <script src="js/osd_auth.js"></script>
+
   <!-- Same scripts as before: osd_main.js is unchanged and drives everything below by element id. -->
   <script src="js/jquery.js"></script>
   <script src="js/jBeep.js"></script>
   <script src="js/Chart.min.js"></script>
   <script src="js/osd_main.js"></script>
-  <script src="js/osd_logs.js"></script>
 
   <!--
     The CSS is inline on purpose: SdWebServer.serveFile() sends every file as text/html,
@@ -192,10 +194,34 @@
     @media (prefers-reduced-motion: reduce) {
       #benStat::before, .atype { animation: none !important; }
     }
+    #pairPanel {
+      max-width: 28rem; margin: 1rem auto; padding: 1rem 1.25rem;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    }
+    #pairPanel h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+    #pairForm { display: flex; gap: .5rem; align-items: center; }
+    #pairPin {
+      flex: 1; font: inherit; font-size: 1.4rem; letter-spacing: .25em; text-align: center;
+      padding: .4rem; border-radius: 8px; border: 1px solid var(--line); background: var(--ink); color: var(--text);
+    }
+    #pairButton { font: inherit; padding: .5rem 1rem; border-radius: 8px; border: 0; background: #2f6fd6; color: #fff; }
+    #pairError { color: #ff8a8a; min-height: 1.2em; margin: .5rem 0 0; }
   </style>
 </head>
 
 <body>
+  <!-- Shown when this browser has no credential, or the phone refuses it (osd_main.js decides). -->
+  <div id="pairPanel" hidden>
+    <h2>Pair this browser with the phone</h2>
+    <p id="pairMessage">Enter the 6-digit PIN shown on the phone (Remote Access - Connect).</p>
+    <form id="pairForm" autocomplete="off">
+      <input id="pairPin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+             placeholder="000000" aria-label="PIN from the phone">
+      <button id="pairButton" type="submit">Pair</button>
+    </form>
+    <p id="pairError" role="alert"></p>
+  </div>
+
   <div id="home">
 
     <div id="header">

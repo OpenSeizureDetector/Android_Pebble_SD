@@ -1,5 +1,16 @@
 package fi.iki.elonen;
 
+/*
+ * This is a copy of NanoHTTPD, taken when the project was converted to Gradle (commit 4ffddf7).
+ * Local changes made for Android_Pebble_SD (see commits 614b36d and the one that follows it):
+ *  - Each request starts with a new header map and no query string.  One HTTPSession serves
+ *    every request on a keep-alive connection, and the old code carried the previous request's
+ *    Authorization header and query string into the next request.
+ *  - A form-encoded body is decoded into the parameters, but no longer replaces the query string.
+ * The latest NanoHTTPD release on Maven Central (2.3.1) has the query-string problem as well,
+ * so upgrading would still need these two changes.
+ */
+
 import java.io.*;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -839,6 +850,9 @@ public abstract class NanoHTTPD {
         private Map<String, String> headers;
         private CookieHandler cookies;
         private String queryParameterString;
+        // The address of the connection.  One session serves every request on a keep-alive
+        // connection, so the per-request values below must be reset for each request.
+        private String remoteAddress;
 
         public HTTPSession(TempFileManager tempFileManager, InputStream inputStream, OutputStream outputStream) {
             this.tempFileManager = tempFileManager;
@@ -850,11 +864,11 @@ public abstract class NanoHTTPD {
             this.tempFileManager = tempFileManager;
             this.inputStream = new PushbackInputStream(inputStream, BUFSIZE);
             this.outputStream = outputStream;
-            String remoteIp = inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress() ? "127.0.0.1" : inetAddress.getHostAddress().toString();
+            remoteAddress = inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress() ? "127.0.0.1" : inetAddress.getHostAddress().toString();
             headers = new HashMap<String, String>();
 
-            headers.put("remote-addr", remoteIp);
-            headers.put("http-client-ip", remoteIp);
+            headers.put("remote-addr", remoteAddress);
+            headers.put("http-client-ip", remoteAddress);
         }
 
         @Override
@@ -895,10 +909,11 @@ public abstract class NanoHTTPD {
                     inputStream.unread(buf, splitbyte, rlen - splitbyte);
                 }
 
+                // Start each request with no headers from the previous one on this connection,
+                // so that an old Authorization header cannot be applied to a new request.
                 parms = new HashMap<String, String>();
-                if(null == headers) {
-                    headers = new HashMap<String, String>();
-                }
+                queryParameterString = null;
+                headers = new HashMap<String, String>();
 
                 // Create a BufferedReader for parsing the header.
                 BufferedReader hin = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(buf, 0, rlen)));
@@ -906,6 +921,15 @@ public abstract class NanoHTTPD {
                 // Decode the header into parms and header java properties
                 Map<String, String> pre = new HashMap<String, String>();
                 decodeHeader(hin, pre, parms, headers);
+
+                // The address of the connection is set AFTER the request's own headers are decoded,
+                // so that a "Remote-Addr: 127.0.0.1" header sent by a client cannot replace it.
+                // SdWebServer treats requests from 127.0.0.1 as coming from this device and lets
+                // them through without authentication.
+                if (remoteAddress != null) {
+                    headers.put("remote-addr", remoteAddress);
+                    headers.put("http-client-ip", remoteAddress);
+                }
 
                 method = Method.lookup(pre.get("method"));
                 if (method == null) {
@@ -1062,7 +1086,8 @@ public abstract class NanoHTTPD {
                 // Decode parameters from the URI
                 int qmi = uri.indexOf('?');
                 if (qmi >= 0) {
-                    decodeParms(uri.substring(qmi + 1), parms);
+                    queryParameterString = uri.substring(qmi + 1);
+                    decodeParms(queryParameterString, parms);
                     uri = decodePercent(uri.substring(0, qmi));
                 } else {
                     uri = decodePercent(uri);
@@ -1257,12 +1282,12 @@ public abstract class NanoHTTPD {
          * adds them to given Map. NOTE: this doesn't support multiple identical keys due to the simplicity of Map.
          */
         private void decodeParms(String parms, Map<String, String> p) {
+            // A form body is decoded into the parameters here too.  It must not change
+            // queryParameterString, which is set only from the URL.
             if (parms == null) {
-                queryParameterString = "";
                 return;
             }
 
-            queryParameterString = parms;
             StringTokenizer st = new StringTokenizer(parms, "&");
             while (st.hasMoreTokens()) {
                 String e = st.nextToken();

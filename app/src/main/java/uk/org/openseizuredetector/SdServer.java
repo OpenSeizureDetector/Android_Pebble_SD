@@ -2545,7 +2545,7 @@ public class SdServer extends Service implements SdDataReceiver {
             mLogNDA = PreferenceUtils.getBooleanFromXml(SP, "LogNDA");
             Log.d(TAG, "updatePrefs() - mLogNDA = " + mLogNDA);
             mAuthToken = SP.getString("webApiAuthToken", null);
-            Log.d(TAG, "updatePrefs() - mAuthToken = " + mAuthToken);
+            Log.d(TAG, "updatePrefs() - mAuthToken set: " + (mAuthToken != null));
 
             String prefVal;
             prefVal = SP.getString("EventDurationSec", "SET_FROM_XML");
