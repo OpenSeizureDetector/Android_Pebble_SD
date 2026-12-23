@@ -1112,6 +1112,10 @@
     <string name="pair_option_scan">Scan QR code</string>
     <string name="pair_option_type">Type the code in</string>
     <string name="pair_option_remove">Remove pairing</string>
+    <string name="pair_scan_prompt">Point the camera at the QR code shown on the transmitting phone</string>
+    <string name="pair_no_camera">This phone has no camera, so the code must be typed in.</string>
+    <string name="pair_camera_denied_title">Camera not allowed</string>
+    <string name="pair_camera_denied_message">OSD needs the camera only to read the pairing QR code. You can allow it in the phone\'s settings (Apps - OpenSeizureDetector - Permissions), or type the code in instead.</string>
     <string name="pair_scan_failed">Could not scan. You can type the code in instead.</string>
     <string name="pair_type_hint">osdpair://…</string>
     <string name="pair_invalid_code">That is not a valid OSD pairing code.</string>
