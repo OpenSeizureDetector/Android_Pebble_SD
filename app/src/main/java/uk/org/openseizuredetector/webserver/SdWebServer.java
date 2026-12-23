@@ -124,36 +124,15 @@ public class SdWebServer extends NanoHTTPD {
         NanoHTTPD.Response res = null;
         String responseMimeType = "application/json";
 
-        if (session.getMethod() == Method.POST) {
-            // We try to parse the 'files' part of POST requests to get the data
-            try {
-                if (!"/auth/connect".equals(session.getUri())) {
-                    session.parseBody(files);
-                }
-            } catch (IOException ioe) {
-                Log.e(TAG, "IOError parsing body of request");
-                return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "SERVER INTERNAL ERROR: IOException: " + ioe.getMessage());
-            } catch (ResponseException re) {
-                Log.e(TAG, "ResponseException parsing body of request" + re.getMessage());
-                return new Response(re.getStatus(), MIME_PLAINTEXT, re.getMessage());
-            }
-        }
         uri = session.getUri();
         method = session.getMethod();
         header = session.getHeaders();
-        parameters = session.getParms();
 
         Log.v(TAG, "WebServer.serve() - uri=" + uri + " Method=" + method.toString());
         String answer = "{'msg': 'Error - you should not see this message! - Something wrong in WebServer.serve()'}";
 
-        // Debugging parameters and headers by echoing to the log.
-        Iterator it = parameters.keySet().iterator();
-        while (it.hasNext()) {
-            Object key = it.next();
-            Object value = parameters.get(key);
-            Log.v(TAG,"Request parameters - key="+key+" value="+value);
-        }
-        it = header.keySet().iterator();
+        // Debugging headers by echoing to the log (the parameters are logged after the body is read).
+        Iterator it = header.keySet().iterator();
         while (it.hasNext()) {
             Object key = it.next();
             Object value = isSensitiveHeader((String) key) ? "[redacted]" : header.get(key);
@@ -223,6 +202,30 @@ public class SdWebServer extends NanoHTTPD {
             );
             unauthorized.addHeader("WWW-Authenticate", "Bearer");
             return unauthorized;
+        }
+
+        // Read the body of a POST only now that the request has passed the checks above.  Reading
+        // it copies the whole body to a temporary file, so a remote device that has not been
+        // authorised must not be able to make the phone do that.  (A remote request that has
+        // passed the checks while authentication is required can only be for a page, or for an
+        // /auth/ path, and neither uses a body.)
+        if (method == Method.POST && (isLocalhostRequest || !authRequired)) {
+            try {
+                session.parseBody(files);
+            } catch (IOException ioe) {
+                Log.e(TAG, "IOError parsing body of request");
+                return new Response(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "SERVER INTERNAL ERROR: IOException: " + ioe.getMessage());
+            } catch (ResponseException re) {
+                Log.e(TAG, "ResponseException parsing body of request" + re.getMessage());
+                return new Response(re.getStatus(), MIME_PLAINTEXT, re.getMessage());
+            }
+        }
+        parameters = session.getParms();
+        it = parameters.keySet().iterator();
+        while (it.hasNext()) {
+            Object key = it.next();
+            Object value = parameters.get(key);
+            Log.v(TAG,"Request parameters - key="+key+" value="+value);
         }
 
         if (uri.equals("/")) uri = "/index.html";
@@ -514,6 +517,14 @@ public class SdWebServer extends NanoHTTPD {
                     "Session creation only allowed from localhost");
         }
 
+        // Read and ignore any body, so that it is not taken for the start of the next request
+        // on this connection.
+        try {
+            session.parseBody(new HashMap<String, String>());
+        } catch (Exception e) {
+            Log.v(TAG, "handleAuthSessionPost() - no body: " + e.toString());
+        }
+
         // Create new session
         mConnectSessionManager.startNewSession();
 
@@ -548,6 +559,14 @@ public class SdWebServer extends NanoHTTPD {
         String body = null;
 
         Log.v(TAG, "handleAuthConnectPost() - Incoming headers: " + redactHeaders(session.getHeaders()));
+
+        // Anyone on the network can send this request, and reading a body copies all of it to a
+        // temporary file, so refuse a body that is larger than a PIN request can be.
+        if (!isSmallBody(session.getHeaders().get("content-length"), MAX_CONNECT_BODY_BYTES)) {
+            Log.w(TAG, "handleAuthConnectPost() - oversized body refused");
+            return new Response(Response.Status.BAD_REQUEST, "application/json",
+                    "{\"status\": \"error\", \"message\": \"Request body is too large\"}");
+        }
 
         try {
             // parseBody handles both form data and raw JSON: raw POST data is stored in files["postData"].
@@ -686,6 +705,24 @@ public class SdWebServer extends NanoHTTPD {
             safe.put(entry.getKey(), isSensitiveHeader(entry.getKey()) ? "[redacted]" : entry.getValue());
         }
         return safe;
+    }
+
+    /** The largest body that POST /auth/connect accepts: a PIN and a device name. */
+    static final int MAX_CONNECT_BODY_BYTES = 1024;
+
+    /**
+     * @param contentLength the value of the Content-Length header (may be null)
+     * @return true if the body is no larger than maxBytes.  Without a Content-Length, NanoHTTPD
+     *         only reads what arrived with the headers (at most a few KB), so that counts as small.
+     */
+    static boolean isSmallBody(String contentLength, int maxBytes) {
+        if (contentLength == null) return true;
+        try {
+            long n = Long.parseLong(contentLength.trim());
+            return n >= 0 && n <= maxBytes;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private static boolean isLocalhostAddress(String remoteAddr) {

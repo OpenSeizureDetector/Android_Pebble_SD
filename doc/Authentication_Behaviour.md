@@ -47,6 +47,8 @@ Rules are applied in the order listed. The first rule that matches decides the r
 
 A value in the `Authorization` header that does not contain dots is not a credential. A `session_token` cookie is never checked.
 
+The body of a POST is read only after the rules above have allowed the request, and only for a local request or when Require Authentication is off. A remote request that has not been allowed never makes the phone copy its body to a temporary file.
+
 Every response carries an `X-OSD-Time` header with the server's clock, in seconds (see S-5).
 
 ## 4. Signed Credentials
@@ -84,6 +86,8 @@ There are two ways to pair. Both create a device entry in the same store, and bo
 | P-12 | Pairing works even when Require Authentication is off. |
 | P-13 | The response to a correct PIN contains `id` and `key` (base64url, 32 bytes). The key is returned once. No cookie is set, and the response is not cached. |
 | P-14 | The name in the body (`"name"`) labels the device. Without one it is labelled `Web browser <address>`. |
+| P-15 | After 10 wrong PINs in total, from any addresses, the session ends and its PIN no longer works, even for the correct PIN. A new session (P-1) is then needed. |
+| P-16 | `POST /auth/connect` with a `Content-Length` over 1024 bytes returns **400** without the body being read. |
 
 ### 5.2 Pairing by QR code
 
@@ -175,6 +179,8 @@ The tests are in `SdWebServerAuthTest`, `PairedDeviceStoreTest`, `ClientCredenti
 - [x] Unused pending device expires after 10 minutes [S-3]
 - [x] Query string is part of the signature [S-6]
 - [x] Path is checked after decoding [S-6]
+- [x] Ten wrong PINs from different addresses end the session; nine do not; a new session resets the count [P-15]
+- [x] An oversized `/auth/connect` body is refused [P-16]
 - [x] Every response carries `X-OSD-Time` [S-5]
 - [x] Two devices both work [T-1]
 - [x] Removing one device leaves the others working [T-4, T-7]

@@ -129,4 +129,56 @@ public class ConnectSessionManagerTest {
         
         assertEquals("Expires should be 0 when no session", 0, expiresIn);
     }
+
+    @Test
+    public void testSessionEndsAfterTenWrongPinsFromDifferentAddresses() {
+        manager.startNewSession();
+        String pin = manager.getActivePin();
+        String wrong = pin.equals("000000") ? "000001" : "000000";
+
+        // Each address stays below its own limit of 5, but together they make 10 wrong PINs.
+        for (int i = 0; i < 10; i++) {
+            assertFalse(manager.validatePin(wrong, "192.168.1." + (10 + i)));
+        }
+
+        assertFalse("The session should have ended", manager.hasActiveSession());
+        assertFalse("The correct PIN must no longer work",
+                manager.validatePin(pin, "192.168.1.200"));
+    }
+
+    @Test
+    public void testNineWrongPinsDoNotEndTheSession() {
+        manager.startNewSession();
+        String pin = manager.getActivePin();
+        String wrong = pin.equals("000000") ? "000001" : "000000";
+
+        for (int i = 0; i < 9; i++) {
+            assertFalse(manager.validatePin(wrong, "192.168.1." + (10 + i)));
+        }
+
+        assertTrue(manager.validatePin(pin, "192.168.1.200"));
+    }
+
+    @Test
+    public void testNewSessionResetsTheTotalFailureCount() {
+        manager.startNewSession();
+        String wrong = manager.getActivePin().equals("000000") ? "000001" : "000000";
+        for (int i = 0; i < 9; i++) {
+            manager.validatePin(wrong, "192.168.1." + (10 + i));
+        }
+
+        manager.startNewSession();
+        String wrong2 = manager.getActivePin().equals("000000") ? "000001" : "000000";
+        manager.validatePin(wrong2, "192.168.1.100");
+
+        assertTrue("One wrong PIN in a new session must not end it", manager.hasActiveSession());
+    }
+
+    @Test
+    public void testNullPinIsRejectedWithoutError() {
+        manager.startNewSession();
+
+        assertFalse(manager.validatePin(null, TEST_IP));
+        assertTrue(manager.hasActiveSession());
+    }
 }
