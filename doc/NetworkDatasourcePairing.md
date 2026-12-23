@@ -17,6 +17,7 @@ Host (transmitting phone): **Settings - Remote Access**
 Receiving phone (Data Source = Network): **Settings - Data Source**
 
 * *Pair with server* - *Scan QR code* (check the name and address shown, then confirm), or *Type the code in*.
+  Scanning uses the open-source zxing-android-embedded scanner (no Google Play services). It asks for the camera permission the first time. If the phone has no camera, or the permission is refused, the app offers *Type the code in* instead.
 * *Authenticate* - enter the 6-digit PIN shown on the host's Connect screen (**Remote Access - Connect**).
 
 The onboarding wizard offers the same choices. When the host needs a credential, it shows *Scan QR code*,

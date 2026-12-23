@@ -5,6 +5,7 @@
     - Remote browsers and Network Datasources need to pair with a PIN shown on the phone (Remote Access - Connect), or a Network Datasource can scan a QR code (Remote Access - Add a phone). Pairing can be turned off with Remote Access - Enable Remote Access.
     - Network Datasource requests are signed with a per-device key, so captured requests cannot be replayed.
     - The web page uses the same signed requests as the Network Datasource. A browser pairs with the PIN and keeps its key in the browser's local storage. The page itself needs no credential, and shows the PIN form until it is paired.
+    - Scanning the pairing QR code no longer needs Google Play services: it uses the open-source zxing-android-embedded scanner. The phone asks for permission to use the camera the first time a code is scanned; without a camera, or if the permission is refused, the code can be typed in instead.
     
     V5.2
     - Introduced customisable advanced mode display layout.

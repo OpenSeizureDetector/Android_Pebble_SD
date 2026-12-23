@@ -1,17 +1,26 @@
 package uk.org.openseizuredetector.pairing;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.text.InputType;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AlertDialog;
 
-import com.google.mlkit.vision.barcode.common.Barcode;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.google.zxing.client.android.Intents;
+import com.journeyapps.barcodescanner.ScanContract;
+import com.journeyapps.barcodescanner.ScanIntentResult;
+import com.journeyapps.barcodescanner.ScanOptions;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.data.logging.Log;
@@ -22,8 +31,9 @@ import uk.org.openseizuredetector.data.logging.Log;
  * Used by the Network Datasource settings and by the onboarding wizard, so that both offer the
  * same scan, type-in and confirmation steps.
  *
- * Scanning uses Google's code scanner, which runs in Google Play services and so needs neither
- * the CAMERA permission nor any camera code in this app.
+ * Scanning uses zxing-android-embedded, an open-source scanner that does not need Google Play
+ * services.  It asks for the CAMERA permission the first time it is opened.  If the phone has no
+ * camera, or the permission is refused, the user is offered the type-in route instead.
  */
 public final class ServerPairing {
     private static final String TAG = "ServerPairing";
@@ -36,17 +46,84 @@ public final class ServerPairing {
     private ServerPairing() {
     }
 
-    /** Scan a QR code with the camera (through Play services). */
-    public static void scan(Context ctx, Callback callback) {
-        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .build();
-        GmsBarcodeScanning.getClient(ctx, options).startScan()
-                .addOnSuccessListener(barcode -> confirm(ctx, barcode.getRawValue(), callback))
-                .addOnFailureListener(e -> {
-                    Log.w(TAG, "scan(): " + e);
-                    Toast.makeText(ctx, R.string.pair_scan_failed, Toast.LENGTH_LONG).show();
+    /**
+     * Scan a QR code with the camera.
+     *
+     * The scanner is started through the hosting activity's ActivityResultRegistry, so that
+     * callers (a Preference, or a fragment) need no result-handling code of their own.  If the
+     * hosting activity is recreated while the scanner is open (not normally the case, because the
+     * scanner keeps the orientation it started in), the result is dropped and the user scans again.
+     */
+    public static void scan(final Context ctx, final Callback callback) {
+        if (!ctx.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            Toast.makeText(ctx, R.string.pair_no_camera, Toast.LENGTH_LONG).show();
+            typeCode(ctx, callback);
+            return;
+        }
+        final ComponentActivity activity = findActivity(ctx);
+        if (activity == null) {
+            Log.w(TAG, "scan(): no ComponentActivity found for " + ctx);
+            Toast.makeText(ctx, R.string.pair_scan_failed, Toast.LENGTH_LONG).show();
+            typeCode(ctx, callback);
+            return;
+        }
+
+        ScanOptions options = new ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(ctx.getString(R.string.pair_scan_prompt))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false);
+        // Report a refused permission to us, instead of the scanner's own "camera problem" dialog.
+        options.addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false);
+
+        final AtomicReference<ActivityResultLauncher<ScanOptions>> launcherRef = new AtomicReference<>();
+        ActivityResultLauncher<ScanOptions> launcher = activity.getActivityResultRegistry().register(
+                "osd_qr_scan_" + UUID.randomUUID(), new ScanContract(), result -> {
+                    ActivityResultLauncher<ScanOptions> own = launcherRef.get();
+                    if (own != null) own.unregister();
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    onScanResult(ctx, result, callback);
                 });
+        launcherRef.set(launcher);
+        try {
+            launcher.launch(options);
+        } catch (RuntimeException e) {
+            launcher.unregister();
+            Log.w(TAG, "scan(): could not start the scanner: " + e);
+            Toast.makeText(ctx, R.string.pair_scan_failed, Toast.LENGTH_LONG).show();
+            typeCode(ctx, callback);
+        }
+    }
+
+    private static void onScanResult(Context ctx, ScanIntentResult result, Callback callback) {
+        Intent original = result.getOriginalIntent();
+        boolean missingPermission = original != null
+                && original.getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false);
+        switch (QrScanOutcome.of(result.getContents(), missingPermission)) {
+            case CODE:
+                confirm(ctx, result.getContents(), callback);
+                break;
+            case CAMERA_PERMISSION_DENIED:
+                new AlertDialog.Builder(ctx)
+                        .setTitle(R.string.pair_camera_denied_title)
+                        .setMessage(R.string.pair_camera_denied_message)
+                        .setPositiveButton(R.string.pair_option_type, (d, w) -> typeCode(ctx, callback))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+                break;
+            case CANCELLED:
+            default:
+                break;
+        }
+    }
+
+    /** A Preference's context is a ContextThemeWrapper around the activity, so look through it. */
+    private static ComponentActivity findActivity(Context ctx) {
+        while (ctx instanceof ContextWrapper) {
+            if (ctx instanceof ComponentActivity) return (ComponentActivity) ctx;
+            ctx = ((ContextWrapper) ctx).getBaseContext();
+        }
+        return null;
     }
 
     /** Type or paste the code, for phones that cannot scan. */
