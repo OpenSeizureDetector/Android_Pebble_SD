@@ -11,14 +11,14 @@ The rules are numbered in `doc/Authentication_Behaviour.md`; this document descr
 Host (transmitting phone): **Settings - Remote Access**
 
 * *Require Authentication* is on by default. Remote devices need a credential while it is on.
-* *Add a phone* - enter a name, then show the QR code that appears.
+* *Add a remote device* - choose *Show a QR code* (enter a name, then show the code that appears) or *Show a 6-digit PIN*. This item and *Paired devices* are shown only while *Require Authentication* is on. The main menu has the same *Add a remote device* item, hidden in the same way. Turning *Require Authentication* off asks for confirmation.
 * *Paired devices* - lists every paired browser and Network Data Source, and removes any of them.
 
 Receiving phone (Data Source = Network): **Settings - Data Source**
 
 * *Pair with server* - *Scan QR code* (check the name and address shown, then confirm), or *Type the code in*.
   Scanning uses the open-source zxing-android-embedded scanner (no Google Play services). It asks for the camera permission the first time. If the phone has no camera, or the permission is refused, the app offers *Type the code in* instead.
-* *Authenticate* - enter the 6-digit PIN shown on the host's Connect screen (**Remote Access - Connect**).
+* *Authenticate* - enter the 6-digit PIN shown on the host (**Remote Access - Add a remote device - Show a 6-digit PIN**).
 
 The onboarding wizard offers the same choices. When the host needs a credential, it shows *Scan QR code*,
 *Type pairing code* and *Authenticate*.

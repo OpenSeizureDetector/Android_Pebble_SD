@@ -12,10 +12,8 @@ Settings are on the **Remote Access** page, a top-level settings page next to Da
 
 | Setting | Key | Default | Effect |
 |---|---|---|---|
-| Require Authentication | `RequireAuthentication` | **on** | When off, remote requests are not checked for a credential (see R-3). |
-| Enable Remote Access | `EnableRemoteAccess` | **on** | When off, every remote request is refused (see R-1). |
-| Connect | — | — | Opens the Connect screen, which shows a PIN. |
-| Add a phone | — | — | Shows a QR code that a Network Data Source scans to pair (see section 5.2). |
+| Require Authentication | `RequireAuthentication` | **on** | When off, remote requests are not checked for a credential (see R-3). Turning it off asks for confirmation, because any device on the network can then connect. |
+| Add a remote device | — | — | Asks how the device should pair. *Show a QR code* shows a code that a Network Data Source scans (see section 5.2). *Show a 6-digit PIN* opens the Connect screen, for a browser or a Network Data Source. The main menu has the same item. Shown only while Require Authentication is on (and, in the main menu, when the data source is not Network). |
 | Paired devices | — | — | Lists every paired browser and Network Data Source. Tapping one, then confirming, removes it. "Log Out All" removes every device after confirmation (see T-4). |
 
 Changing these settings takes effect on the next request. The server does not need to restart.
@@ -36,7 +34,7 @@ Rules are applied in the order listed. The first rule that matches decides the r
 
 | ID | Condition | Result |
 |---|---|---|
-| R-1 | Request is remote and Enable Remote Access is off | **403 Forbidden** for every path, including the page and `/auth/*`. |
+| R-1 | *(removed)* | There is no Enable Remote Access switch. Remote access is always possible, and Require Authentication decides whether it needs a credential. A stored `EnableRemoteAccess` value from an earlier test build is ignored. |
 | R-2 | Request is local | **Allowed** for every path, without a credential. |
 | R-3 | Require Authentication is off | **Allowed** for every path, without a credential. |
 | R-4 | Request is remote, Require Authentication is on, and the path is `/auth/session` | **403 Forbidden** (`/auth/session` is local-only). |
@@ -93,7 +91,7 @@ There are two ways to pair. Both create a device entry in the same store, and bo
 
 | ID | Rule |
 |---|---|
-| Q-1 | Pairing starts from "Add a phone" on the Remote Access page. The host shows a QR code containing the host address, port, device id and key. |
+| Q-1 | Pairing starts from "Add a remote device" on the Remote Access page (or the main menu), choosing "Show a QR code". The host shows a QR code containing the host address, port, device id and key. |
 | Q-2 | The QR code is valid for 10 minutes. It becomes an active device entry on its first valid request. |
 | Q-3 | The receiving phone shows the name and address from the code and asks for confirmation before using it. |
 
@@ -127,11 +125,10 @@ The following requests are allowed without a valid credential. Any other remote 
 3. `POST /auth/connect` and `GET /auth/status` from remote devices (R-5).
 4. The page and its files (R-7).
 
-Three requests are refused even when they would otherwise be allowed:
+Two requests are refused even when they would otherwise be allowed:
 
-1. Every remote request while Enable Remote Access is off (R-1).
-2. `POST /auth/session` from any remote device (R-4).
-3. A signed credential used with a method other than `GET` (S-2).
+1. `POST /auth/session` from any remote device (R-4).
+2. A signed credential used with a method other than `GET` (S-2).
 
 ## 9. Known Gaps
 
@@ -148,8 +145,7 @@ These are current behaviour that the tests should document rather than assume is
 
 The tests are in `SdWebServerAuthTest`, `PairedDeviceStoreTest`, `ClientCredentialStoreTest`, `RequestSignerTest`, `RequestVerifierTest` and `ConnectSessionManagerTest`, and in `app/src/test/js`. The bracketed rule IDs are the ones being tested.
 
-- [x] Remote requests with Enable Remote Access off get 403 for the page, `/data`, `/auth/status` and a page file, even with a valid signature [R-1]
-- [x] Local requests with Enable Remote Access off are allowed [R-1, R-2]
+- [x] A stored `EnableRemoteAccess=false` from an earlier build does not refuse anything [R-1]
 - [x] Local requests need no credential [R-2]
 - [x] Remote requests with Require Authentication off need no credential [R-3]
 - [x] Remote `POST /auth/session` gets 403 [R-4]

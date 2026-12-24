@@ -48,8 +48,6 @@ public class SdWebServer extends NanoHTTPD {
     private Handler mHandler;
     private OsdUtil mUtil;
     private ConnectSessionManager mConnectSessionManager = new ConnectSessionManager();
-    /** Preference: when false, requests from other devices are refused. Localhost is not affected. */
-    public static final String PREF_ENABLE_REMOTE_ACCESS = "EnableRemoteAccess";
     /** Preference: when true, remote requests need a valid credential. */
     public static final String PREF_REQUIRE_AUTHENTICATION = "RequireAuthentication";
     private RequestVerifier mVerifier = null;
@@ -143,11 +141,6 @@ public class SdWebServer extends NanoHTTPD {
         boolean isLocalhostRequest = isLocalhostAddress(header.get("remote-addr"));
         if (isLocalhostRequest) {
             Log.v(TAG, "Request from localhost - authentication not required");
-        }
-
-        if (!isLocalhostRequest && !isRemoteAccessEnabled()) {
-            Log.i(TAG, "Remote access disabled - rejecting request to " + uri + " from " + header.get("remote-addr"));
-            return new Response(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Remote access is disabled on this device");
         }
 
         // Handle /auth/session endpoint (create new pairing session)
@@ -733,20 +726,6 @@ public class SdWebServer extends NanoHTTPD {
             return InetAddress.getByName(remoteAddr).isLoopbackAddress();
         } catch (Exception e) {
             return false;
-        }
-    }
-
-    /**
-     * @return false if the host has turned remote access off.  Defaults to true.
-     */
-    private boolean isRemoteAccessEnabled() {
-        try {
-            android.content.SharedPreferences SP = android.preference.PreferenceManager
-                .getDefaultSharedPreferences(mContext);
-            return SP.getBoolean(PREF_ENABLE_REMOTE_ACCESS, true);
-        } catch (Exception e) {
-            Log.e(TAG, "Error retrieving " + PREF_ENABLE_REMOTE_ACCESS + ": " + e.toString());
-            return true;
         }
     }
 
