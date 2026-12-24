@@ -1060,13 +1060,19 @@
     <string name="local_network_not_now">Not now</string>
     <string name="local_network_permission_warning">Waiting for local network permission…</string>
     <string name="dismiss_button">Dismiss</string>
-    <string name="connect_to_remote">Connect (PIN for Remote Access)</string>
     <string name="error_starting_connect_activity">Error starting Connect activity</string>
     <string name="require_authentication">Require Authentication</string>
-    <string name="require_authentication_summary">Require Authentication for Remote Access (Network Datasource and web interface)</string>
+    <string name="require_authentication_summary">Other devices (web browsers and Network Data Sources) must be paired with this phone before they can connect. Turn off to let any device on your network connect without pairing.</string>
+    <string name="require_authentication_off_title">Turn off authentication?</string>
+    <string name="require_authentication_off_message">Anyone connected to the same network as this phone will be able to see the seizure data, and to use the web page and Network Data Sources, without pairing. Paired devices are kept. Only turn this off on a network you trust, and not on public Wi-Fi.</string>
+    <string name="require_authentication_off_ok">Turn off</string>
+    <string name="remote_devices_category_title">Remote devices</string>
+    <string name="remote_add_device_title">Add a remote device</string>
+    <string name="remote_add_device_summary">Pair another phone or a web browser so that it can connect to this phone.</string>
+    <string name="remote_add_option_qr">Show a QR code\nFor another phone running OSD: it scans the code with its camera.</string>
+    <string name="remote_add_option_pin">Show a 6-digit PIN\nFor a web browser, or a phone that cannot scan the code: type the PIN in.</string>
     <string name="remote_access_category">Remote Access</string>
     <string name="remote_access_summary">Require authentication, disable access and manage paired devices</string>
-    <string name="remote_connect_summary">Show a PIN to pair a remote device</string>
     <!-- Message of the day -->
     <string name="motd_info_desc">Information available. Tap to read.</string>
     <string name="motd_security_desc">Security notice available. Tap to read.</string>
@@ -1079,12 +1085,8 @@
     <string name="motd_pref_title">Show OSD messages</string>
     <string name="motd_pref_summary">About once a day, check osdapi.org.uk for information and security notices. The server can see your IP address and language, but nothing else is sent.</string>
     <!-- Paired-device security for the Network Datasource (QR code pairing) -->
-    <string name="enable_remote_access_title">Enable Remote Access</string>
-    <string name="enable_remote_access_summary">Allow other devices (web browsers and Network Data Sources) to connect to this phone. Turn off to refuse every connection from another device. This phone is not affected.</string>
-    <string name="pair_add_pref_title">Add a phone</string>
-    <string name="pair_add_pref_summary">Show a QR code that another phone scans to pair with this one.</string>
-    <string name="pair_manage_pref_title">Paired phones</string>
-    <string name="pair_manage_pref_summary">See which phones are paired and remove any you no longer trust.</string>
+    <string name="pair_manage_pref_title">Paired devices</string>
+    <string name="pair_manage_pref_summary">See which devices are paired and remove any you no longer trust.</string>
     <string name="pair_add_title">Add a phone</string>
     <string name="pair_add_message">Give the other phone a name so you can recognise it later. A QR code is shown next; scan it with the other phone within 10 minutes. Only show it to the person you want to pair, and not in a place where it can be photographed.</string>
     <string name="pair_device_name_hint">For example: Anna\'s phone</string>
@@ -1096,8 +1098,8 @@
     <string name="pair_manual_code">If the other phone cannot scan, type this code in instead:\n%1$s</string>
     <string name="pair_done">Done</string>
     <string name="pair_cancel_pairing">Cancel pairing</string>
-    <string name="pair_devices_title">Paired phones</string>
-    <string name="pair_devices_none">No phones are paired.</string>
+    <string name="pair_devices_title">Paired devices</string>
+    <string name="pair_devices_none">No devices are paired.</string>
     <string name="pair_state_pending">Waiting for first connection</string>
     <string name="pair_state_never_seen">Paired, not connected yet</string>
     <string name="pair_state_last_seen">Last connected %1$s</string>

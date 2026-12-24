@@ -93,9 +93,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
 import uk.org.openseizuredetector.activity.main.PinEntryDialog;
-import uk.org.openseizuredetector.activity.main.ConnectActivity;
 import uk.org.openseizuredetector.activity.startup.StartupActivity;
-import uk.org.openseizuredetector.pairing.PairDeviceDialog;
+import uk.org.openseizuredetector.pairing.AddRemoteDeviceDialog;
 import uk.org.openseizuredetector.pairing.PairedDevicesDialog;
 import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
@@ -436,7 +435,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         // We need this because the shutdown reason and time are updated by the server when it shuts down, and we don't want to trigger a restart just because those values changed.
         // Part of fix for Issue #340.
         // The web server reads these on each request, so changing them needs no restart.
-        if (s.equals("RequireAuthentication") || s.equals("EnableRemoteAccess")) {
+        if (s.equals("RequireAuthentication")) {
             Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, no server restart needed.");
             return;
         }
@@ -710,25 +709,43 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.remote_access_prefs, rootKey);
 
-            Preference connect = findPreference("pref_remote_connect");
-            if (connect != null) {
-                connect.setOnPreferenceClickListener(pref -> {
-                    startActivity(new Intent(requireContext(), ConnectActivity.class));
-                    return true;
+            // Pairing only matters while authentication is required, so hide the pairing items
+            // when it is off.
+            final PreferenceCategory devices = findPreference("pref_remote_devices_category");
+            final TwoStatePreference require = findPreference("RequireAuthentication");
+            if (devices != null && require != null) {
+                devices.setVisible(require.isChecked());
+                require.setOnPreferenceChangeListener((pref, newValue) -> {
+                    if (Boolean.TRUE.equals(newValue)) {
+                        devices.setVisible(true);
+                        return true;
+                    }
+                    // Turning authentication off lets any device on the network connect without
+                    // pairing, so ask first.
+                    new AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.require_authentication_off_title)
+                            .setMessage(R.string.require_authentication_off_message)
+                            .setPositiveButton(R.string.require_authentication_off_ok, (d, w) -> {
+                                require.setChecked(false);
+                                devices.setVisible(false);
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                    return false;   // only changed once the user has confirmed
                 });
             }
 
             Preference add = findPreference("pref_remote_add_device");
             if (add != null) {
                 add.setOnPreferenceClickListener(pref -> {
-                    PairDeviceDialog.show(requireContext());
+                    AddRemoteDeviceDialog.show(requireContext());
                     return true;
                 });
             }
 
-            Preference devices = findPreference("pref_remote_devices");
-            if (devices != null) {
-                devices.setOnPreferenceClickListener(pref -> {
+            Preference paired = findPreference("pref_remote_devices");
+            if (paired != null) {
+                paired.setOnPreferenceClickListener(pref -> {
                     PairedDevicesDialog.show(requireContext());
                     return true;
                 });

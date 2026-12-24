@@ -72,7 +72,6 @@ public class SdWebServerAuthTest {
         context = ApplicationProvider.getApplicationContext();
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit();
         setPref("RequireAuthentication", true);
-        setPref("EnableRemoteAccess", true);
         // A fresh store with a fake cipher, because the Keystore is not available in Robolectric.
         context.getSharedPreferences(PairedDeviceStore.PREFS_FILE, Context.MODE_PRIVATE)
                 .edit().clear().commit();
@@ -168,25 +167,17 @@ public class SdWebServerAuthTest {
         return new Credential(json.getString("id"), RequestSigner.unb64(json.getString("key")));
     }
 
-    // ---- R-1: Enable Remote Access ----------------------------------------------------------
+    // ---- R-1: there is no Enable Remote Access switch any more ---------------------------------
 
     @Test
-    public void r1_disabledRemoteAccessRefusesEveryRemoteRequest() throws Exception {
+    public void r1_aStoredEnableRemoteAccessFalseFromAnEarlierBuildIsIgnored() throws Exception {
         Credential c = pair(REMOTE);
         setPref("EnableRemoteAccess", false);
 
-        assertEquals(FORBIDDEN, status(get("/data", REMOTE, c.header("GET", "/data"))));
-        assertEquals(FORBIDDEN, status(get("/", REMOTE, null)));
-        assertEquals(FORBIDDEN, status(get("/auth/status", REMOTE, null)));
-        assertEquals(FORBIDDEN, status(get(PAGE, REMOTE, null)));
-    }
-
-    @Test
-    public void r1_disabledRemoteAccessDoesNotBlockLocalRequests() {
-        setPref("EnableRemoteAccess", false);
-
-        assertNotEquals(FORBIDDEN, status(get("/auth/status", LOCAL, null)));
-        assertNotEquals(FORBIDDEN, status(get("/data", LOCAL, null)));
+        assertNotEquals(FORBIDDEN, status(get("/", REMOTE, null)));
+        assertNotEquals(FORBIDDEN, status(get("/auth/status", REMOTE, null)));
+        assertNotEquals(FORBIDDEN, status(get("/data", REMOTE, c.header("GET", "/data"))));
+        assertNotEquals(UNAUTHORIZED, status(get("/data", REMOTE, c.header("GET", "/data"))));
     }
 
     // ---- R-2, R-3, R-4, R-5 -----------------------------------------------------------------

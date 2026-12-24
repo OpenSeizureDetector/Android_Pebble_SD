@@ -9,11 +9,11 @@ The rules, with IDs for testing, are in `doc/Authentication_Behaviour.md`. The s
 * **Local requests** (the host's own app and the watch) need no credential.
 * **Remote requests** to the data need a signed credential when *Require Authentication* is on (the default).
   The page itself is served without one, and shows a PIN form until it is paired.
-* A **web browser** and a **Network Data Source** pair in the same way, with a 6-digit PIN shown on the host's
-  Connect screen (valid 60 seconds, used once), or (Network Data Source only) by scanning a QR code on the host.
+* A **web browser** and a **Network Data Source** pair in the same way, with a 6-digit PIN shown on the host
+  (*Add a remote device - Show a 6-digit PIN*) (valid 60 seconds, used once), or (Network Data Source only) by scanning a QR code on the host.
   Either way the device gets an id and a 256-bit key, and signs every request with it.
 * All paired devices are listed on the Remote Access settings page. Each one can be removed, or all can be removed (*Log Out All*).
-* *Enable Remote Access* (on by default) refuses every remote request when it is turned off.
+* *Require Authentication* (on by default) is the only remote-access switch. When it is off, other devices connect without pairing, and the pairing items on the Remote Access page are hidden.
 
 ## Where things are stored
 

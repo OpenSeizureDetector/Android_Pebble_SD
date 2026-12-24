@@ -17,7 +17,7 @@ import uk.org.openseizuredetector.R;
 
 /**
  * Network Datasource settings: pair this phone with the transmitting phone by scanning the QR
- * code that the transmitter shows (Remote Access - "Add a phone").  Also allows typing the code
+ * code that the transmitter shows (Remote Access - "Add a remote device" - "Show a QR code").  Also allows typing the code
  * in where scanning is not possible, and removing the pairing.
  */
 public class PairWithServerPreference extends Preference {
