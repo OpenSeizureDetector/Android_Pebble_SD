@@ -25,6 +25,7 @@
 
 package uk.org.openseizuredetector.activity.settings;
 
+import uk.org.openseizuredetector.SmsText;
 import uk.org.openseizuredetector.R;
 
 import uk.org.openseizuredetector.alg.MlModelManager;
@@ -44,6 +45,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -1056,9 +1058,35 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             super.onCreate(savedInstanceState);
         }
 
+        /** Stops the user typing more than fits into one SMS with the time appended. */
+        private void limitToOneSms(String key) {
+            EditTextPreference pref = findPreference(key);
+            if (pref == null) return;
+            pref.setOnBindEditTextListener(editText -> editText.setFilters(new InputFilter[]{
+                    (source, start, end, dest, dstart, dend) -> {
+                        if (start == end) return null;  // always allow deleting
+                        for (int i = end; i >= start; i--) {
+                            // don't split surrogate pairs (e.g. emoji)
+                            if (i > start && i < end
+                                    && Character.isHighSurrogate(source.charAt(i - 1))) continue;
+                            String result = dest.subSequence(0, dstart).toString()
+                                    + source.subSequence(start, i)
+                                    + dest.subSequence(dend, dest.length());
+                            // " 00:00" reserves room for the time
+                            if (SmsText.fitsOneSms(result + " 00:00")) {
+                                return i == end ? null : source.subSequence(start, i);
+                            }
+                        }
+                        return "";
+                    }
+            }));
+        }
+
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.alarm_prefs, rootKey);
+            limitToOneSms("SMSMsg");
+            limitToOneSms("SMSFalseAlarmMsg");
             refreshSoundPickerVisibility();
             refreshSoundSummaries();
             refreshAudibleAlarmSubPrefVisibility();
