@@ -2048,16 +2048,6 @@ public class SdServer extends Service implements SdDataReceiver {
             if (!mCancelAudible) {
                 Log.i(TAG, "sendFalseAlarmsSMS() - Sending to " + mSMSNumbers.length + " Numbers");
                 Log.i(TAG, "SdServer.sendFalseAlarmsSMS()");
-                Calendar cal = Calendar.getInstance();
-                String dateStr = String.format("%02d:%02d:%02d %02d/%02d/%04d",
-                        cal.get(Calendar.HOUR_OF_DAY),
-                        cal.get(Calendar.MINUTE),
-                        cal.get(Calendar.SECOND),
-                        cal.get(Calendar.DAY_OF_MONTH),
-                        cal.get(Calendar.MONTH) + 1,
-                        cal.get(Calendar.YEAR));
-                String shortUuidStr = mUuidStr.substring(mUuidStr.length() - 6);
-
                 // SmsManager sm = SmsManager.getDefault();
                 for (int i = 0; i < mSMSNumbers.length; i++) {
                     Log.i(TAG, "sendFalseAlarmsSMS() - Sending to " + mSMSNumbers[i]);
@@ -2065,7 +2055,7 @@ public class SdServer extends Service implements SdDataReceiver {
                     try {
                         SmsManager sm = this.getSystemService(SmsManager.class);
                         if (sm != null) {
-                            sm.sendTextMessage(mSMSNumbers[i], null, mSMSFalseAlarmMsgStr + " - " + dateStr + " " + shortUuidStr,
+                            sm.sendTextMessage(mSMSNumbers[i], null, SmsText.alarm(mSMSFalseAlarmMsgStr),
                                     null, null);
                         } else {
                             Log.e(TAG, "sendFalseAlarmsSMS - SmsManager is null");
@@ -2669,20 +2659,10 @@ public class SdServer extends Service implements SdDataReceiver {
             }
             Log.i(TAG, "SmsTimer.onFinish() - Sending to " + mSMSNumbers.length + " Numbers");
             Log.i(TAG, "SdServer.SmsTimer.onFinish()");
-            Calendar cal = Calendar.getInstance();
-            String dateStr = String.format("%02d:%02d:%02d %02d/%02d/%04d",
-                    cal.get(Calendar.HOUR_OF_DAY),
-                    cal.get(Calendar.MINUTE),
-                    cal.get(Calendar.SECOND),
-                    cal.get(Calendar.DAY_OF_MONTH),
-                    cal.get(Calendar.MONTH) + 1,
-                    cal.get(Calendar.YEAR));
-            String shortUuidStr = mUuidStr.substring(mUuidStr.length() - 6);
-
             // SmsManager sm = this.getSystemService(SmsManager.class);
             for (int i = 0; i < mSMSNumbers.length; i++) {
                 Log.i(TAG, "SmsTimer.onFinish() - Sending to " + mSMSNumbers[i]);
-                sendSMS(new String(mSMSNumbers[i]), mSMSMsgStr + " - " + dateStr + " " + shortUuidStr);
+                sendSMS(mSMSNumbers[i], SmsText.alarm(mSMSMsgStr));
             }
         }
 
@@ -2743,24 +2723,8 @@ public class SdServer extends Service implements SdDataReceiver {
                 if (mSMSAlarm) {
                     Log.i(TAG, "onSdLocationReceived() - Sending SMS to " + mSMSNumbers.length + " Numbers");
                     Log.i(TAG, "SdServer.sendSMSAlarm()");
-                    Calendar cal = Calendar.getInstance();
-                    String dateStr = String.format("%02d:%02d:%02d %02d/%02d/%04d",
-                            cal.get(Calendar.HOUR_OF_DAY),
-                            cal.get(Calendar.MINUTE),
-                            cal.get(Calendar.SECOND),
-                            cal.get(Calendar.DAY_OF_MONTH),
-                            cal.get(Calendar.MONTH) + 1,
-                            cal.get(Calendar.YEAR));
-                    NumberFormat df = new DecimalFormat("#0.000");
-                    String geoUri = "<a href='geo:"
-                            + df.format(ll.getLatitude()) + "," + df.format(ll.getLongitude())
-                            + ";u=" + df.format(ll.getAccuracy()) + "'>here</a>";
-                    String googleUrl = "https://www.google.com/maps/place?q="
-                            + ll.getLatitude() + "%2C" + ll.getLongitude();
-                    String shortUuidStr = mUuidStr.substring(mUuidStr.length() - 6);
-
-                    String messageStr = mSMSMsgStr + " - " +
-                            dateStr + " - " + googleUrl + " " + shortUuidStr;
+                    String messageStr = SmsText.location(mSMSMsgStr,
+                            ll.getLatitude(), ll.getLongitude());
                     Log.i(TAG, "onSdLocationReceived() - Message is " + messageStr);
                     //mUtil.showToast(messageStr);
                     for (int i = 0; i < mSMSNumbers.length; i++) {
