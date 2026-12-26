@@ -17,7 +17,7 @@ Authentication is described in full in `doc/Authentication_Behaviour.md` (rules 
 
 Requests from the host itself (loopback address, `127.0.0.0/8` or `::1`) never need a credential.
 Remote requests need one for the data endpoints when *Require Authentication* is on, which is the
-default. When *Enable Remote Access* is off, every remote request gets 403.
+default. There is no switch that refuses remote requests altogether.
 
 The page (`/`, `/index.html`, `/logfiles.html`, `/js/`, `/css/`, `/img/`) is served without a credential.
 It shows a PIN form until the browser is paired.
@@ -39,7 +39,7 @@ this header. The key is given once, by the PIN (or the QR code), and is never se
 3. **Device submits PIN:** `POST /auth/connect` with `{"pin": "..."}` (a browser) or `{"pin": "...", "name": "..."}` (a Network Data Source). Both receive the same response.
 4. **Future requests** are signed with the returned key.
 
-A Network Data Source can also pair by scanning the QR code shown by *Add a phone*. QR pairing does not
+A Network Data Source can also pair by scanning the QR code shown by *Add a remote device* (*Show a QR code*). QR pairing does not
 use these endpoints.
 
 ### Endpoints

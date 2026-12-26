@@ -1,4 +1,5 @@
 package uk.org.openseizuredetector.activity.main;
+import uk.org.openseizuredetector.pairing.AddRemoteDeviceDialog;
 import uk.org.openseizuredetector.R;
 
 /*
@@ -247,6 +248,16 @@ public class MainActivity2 extends AppCompatActivity {
         }
         if (sendFalseAlarmSms != null) {
             sendFalseAlarmSms.setVisible(smsEnabled);
+        }
+
+        // Adding remote devices only matters while authentication is required, and the web
+        // server is not run at all when this phone is a Network data source (the Remote Access
+        // settings are hidden in that case too, see PrefActivity).
+        MenuItem addRemoteDevice = menu.findItem(R.id.action_connect);
+        if (addRemoteDevice != null) {
+            boolean authRequired = prefs.getBoolean("RequireAuthentication", true);
+            boolean isNetworkSource = "Network".equals(prefs.getString("DataSource", ""));
+            addRemoteDevice.setVisible(authRequired && !isNetworkSource);
         }
         return super.onPrepareOptionsMenu(menu);
     }
@@ -563,18 +574,10 @@ public class MainActivity2 extends AppCompatActivity {
     }
 
     /**
-     * Launch the Connect Activity to display PIN and QR code for remote device pairing.
+     * Ask how to add a remote device (QR code or PIN), then show it.
      */
     private void launchConnectActivity() {
-        try {
-            Intent connectIntent = new Intent(
-                    MainActivity2.this,
-                    ConnectActivity.class);
-            startActivity(connectIntent);
-        } catch (Exception ex) {
-            Log.e(TAG, "exception starting ConnectActivity: " + ex.toString());
-            mUtil.showToast(getString(R.string.error_starting_connect_activity));
-        }
+        AddRemoteDeviceDialog.show(MainActivity2.this);
     }
 
     /**

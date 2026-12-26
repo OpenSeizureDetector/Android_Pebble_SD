@@ -173,7 +173,7 @@ function get_data() {
                if (xhr.status === 401) {
                    // The phone does not accept this browser's credential: pair again.
                    showProblem("Not paired with the phone - enter the PIN shown on the phone");
-                   showPairing("This browser is not paired with the phone. Enter the 6-digit PIN shown on the phone (Remote Access - Connect).");
+                   showPairing("This browser is not paired with the phone. Enter the 6-digit PIN shown on the phone (Remote Access - Add a remote device - Show a 6-digit PIN).");
                } else if (xhr.status === 403) {
                    showProblem("Remote access is turned off on the phone");
                } else if (fail_count >= FAIL_LIMIT) {

@@ -5,6 +5,11 @@
 > (Apache 2.0). Statements below that pairing depends on Play services (for example P7) describe the
 > earlier state. The scanner asks for the CAMERA permission when it is first opened; the typed-code
 > route is offered if the phone has no camera or the permission is refused.
+>
+> **Update (Remote Access page):** *Enable Remote Access* was removed, and *Connect* and *Add a phone* were
+> combined into *Add a remote device* (QR code or PIN). The pairing items are hidden while *Require
+> Authentication* is off. Statements below about *Enable Remote Access* or the separate items describe
+> the earlier state.
 
 This document compares the two authentication implementations for the host phone's web server
 (port 8080), and plans how to merge the better parts of the Peter implementation into the

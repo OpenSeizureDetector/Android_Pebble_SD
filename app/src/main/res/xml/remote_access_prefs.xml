@@ -7,28 +7,23 @@
         android:title="@string/require_authentication"
         android:summary="@string/require_authentication_summary" />
 
-    <CheckBoxPreference
-        android:key="EnableRemoteAccess"
-        android:defaultValue="true"
-        android:title="@string/enable_remote_access_title"
-        android:summary="@string/enable_remote_access_summary" />
+    <!-- Only shown while Require Authentication is on, see RemoteAccessPrefsFragment. -->
+    <PreferenceCategory
+        android:key="pref_remote_devices_category"
+        android:title="@string/remote_devices_category_title">
 
-    <Preference
-        android:key="pref_remote_connect"
-        android:persistent="false"
-        android:title="@string/connect_to_remote"
-        android:summary="@string/remote_connect_summary" />
+        <Preference
+            android:key="pref_remote_add_device"
+            android:persistent="false"
+            android:title="@string/remote_add_device_title"
+            android:summary="@string/remote_add_device_summary" />
 
-    <Preference
-        android:key="pref_remote_add_device"
-        android:persistent="false"
-        android:title="@string/pair_add_pref_title"
-        android:summary="@string/pair_add_pref_summary" />
+        <Preference
+            android:key="pref_remote_devices"
+            android:persistent="false"
+            android:title="@string/pair_manage_pref_title"
+            android:summary="@string/pair_manage_pref_summary" />
 
-    <Preference
-        android:key="pref_remote_devices"
-        android:persistent="false"
-        android:title="@string/pair_manage_pref_title"
-        android:summary="@string/pair_manage_pref_summary" />
+    </PreferenceCategory>
 
 </PreferenceScreen>
