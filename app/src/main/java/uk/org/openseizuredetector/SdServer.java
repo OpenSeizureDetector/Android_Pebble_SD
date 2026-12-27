@@ -738,7 +738,6 @@ public class SdServer extends Service implements SdDataReceiver {
         mUtil.writeMemoryLog("SdServer.onDestroy");
 
         Log.i(TAG, "onDestroy(): SdServer Service stopping");
-        Log.i(TAG, "SdServer.onDestroy() - releasing wakelock");
 
         // Mark this as a planned (clean) shutdown so that if START_STICKY restarts the service,
         // onStartCommand() will not treat it as a crash.
@@ -771,6 +770,7 @@ public class SdServer extends Service implements SdDataReceiver {
 
         // release the wake lock to allow CPU to sleep and reduce
         // battery drain.
+        Log.i(TAG, "SdServer.onDestroy() - releasing wakelock");
         if (mWakeLock != null) {
             try {
                 mWakeLock.release();
@@ -785,8 +785,10 @@ public class SdServer extends Service implements SdDataReceiver {
             Log.i(TAG, "SdServer.onDestroy() - mWakeLock is null so not releasing lock - this Shouldn't happen???");
         }
 
+        Log.d(TAG, "onDestroy(): stopping SMS Timer");
+        stopSmsTimer();
+
         if (mSdDataSource != null) {
-            Log.d(TAG, "stopping mSdDataSource");
             Log.i(TAG, "SdServer.onDestroy() - stopping mSdDataSource");
 
             // Stop datasource in a separate thread with timeout to prevent blocking.
@@ -1394,6 +1396,7 @@ public class SdServer extends Service implements SdDataReceiver {
             sdData.alarmPhrase = getString(R.string.mute);
             sdData.alarmStanding = false;
             sdData.fallAlarmStanding = false;
+            Log.d(TAG, "onSdDataReceived() - MUTE alarm received from watch button - ending SMS episode");
             mSmsEpisodeActive = false;  // episode over - next alarm should send a fresh SMS
             showNotification(0);
         }
@@ -1442,7 +1445,7 @@ public class SdServer extends Service implements SdDataReceiver {
                 Log.w(TAG, "Problem checking DisplayMainActivityOnAlarm preference, defaulting to show: " + ex.toString());
                 showMainActivity();
             }
-            // Send SMS Alarm.
+            // Send SMS Alarm for motion detection
             if (mSMSAlarm) {
                 // #249 - Send once per alarm episode, not repeatedly while the alarm condition
                 // persists - repeated sends were racing with the async location search.
@@ -1451,8 +1454,8 @@ public class SdServer extends Service implements SdDataReceiver {
                     sendPhoneAlarm();
                     mSmsEpisodeActive = true;
                 } else {
-                    //mUtil.showToast(getString(R.string.SMSAlarmAlreadySentMsg));
-                    Log.v(TAG, "SMS Alarm already sent for this episode - not re-sending");
+                    mUtil.showToast(getString(R.string.SMSAlarmAlreadySentMsg));
+                    Log.i(TAG, "SMS Alarm already sent for this episode - not re-sending");
                 }
             } else {
                 //mUtil.showToast(getString(R.string.SMSAlarmDisabledNotSendingMsg));
@@ -1489,7 +1492,7 @@ public class SdServer extends Service implements SdDataReceiver {
                 Log.w(TAG, "Problem checking DisplayMainActivityOnAlarm preference, defaulting to show: " + ex.toString());
                 showMainActivity();
             }
-            // Send SMS Alarm.
+            // Send SMS Alarm for fall detection
             if (mSMSAlarm) {
                 // #249 - Send once per alarm episode, not repeatedly while the alarm condition
                 // persists - repeated sends were racing with the async location search.
@@ -1497,8 +1500,8 @@ public class SdServer extends Service implements SdDataReceiver {
                     sendSMSAlarm();
                     mSmsEpisodeActive = true;
                 } else {
-                    //mUtil.showToast(getString(R.string.SMSAlarmAlreadySentMsg));
-                    Log.v(TAG, "SMS Alarm already sent for this episode - not re-sending");
+                    mUtil.showToast(getString(R.string.SMSAlarmAlreadySentMsg));
+                    Log.i(TAG, "SMS Alarm already sent for this episode - not re-sending");
                 }
             } else {
                 //mUtil.showToast(getString(R.string.msmsalarm_false_msg));
@@ -1526,7 +1529,7 @@ public class SdServer extends Service implements SdDataReceiver {
                 Log.w(TAG, "Problem checking DisplayMainActivityOnAlarm preference, defaulting to show: " + ex.toString());
                 showMainActivity();
             }
-            // Send SMS Alarm.
+            // Send SMS Alarm for heart rate alarm.
             if (mSMSAlarm) {
                 // #249 - Send once per alarm episode, not repeatedly while the alarm condition
                 // persists - repeated sends were racing with the async location search.
@@ -1534,8 +1537,8 @@ public class SdServer extends Service implements SdDataReceiver {
                     sendSMSAlarm();
                     mSmsEpisodeActive = true;
                 } else {
-                    //mUtil.showToast(getString(R.string.SMSAlarmAlreadySentMsg));
-                    Log.v(TAG, "SMS Alarm already sent for this episode - not re-sending");
+                    mUtil.showToast(getString(R.string.SMSAlarmAlreadySentMsg));
+                    Log.i(TAG, "SMS Alarm already sent for this episode - not re-sending");
                 }
             } else {
                 //mUtil.showToast(getString(R.string.SMSAlarmDisabledNotSendingMsg));
@@ -1569,7 +1572,7 @@ public class SdServer extends Service implements SdDataReceiver {
                 Log.w(TAG, "Problem checking DisplayMainActivityOnAlarm preference, defaulting to show: " + ex.toString());
                 showMainActivity();
             }
-            // Send SMS Alarm.
+            // Send SMS Alarm for O2 Saturation
             if (mSMSAlarm) {
                 // #249 - Send once per alarm episode, not repeatedly while the alarm condition
                 // persists - repeated sends were racing with the async location search.
@@ -1577,11 +1580,11 @@ public class SdServer extends Service implements SdDataReceiver {
                     sendSMSAlarm();
                     mSmsEpisodeActive = true;
                 } else {
-                    //mUtil.showToast(getString(R.string.sms_alarm_already_sent_msg));
-                    Log.v(TAG, "SMS Alarm already sent for this episode - not re-sending");
+                    mUtil.showToast(getString(R.string.sms_alarm_already_sent_msg));
+                    Log.i(TAG, "SMS Alarm already sent for this episode - not re-sending");
                 }
             } else {
-                //mUtil.showToast(getString(R.string.SMSAlarmDisabledNotSendingMsg));
+                //mUtil.showToast(getString(R.string.sms_alarm_disabled_not_sending_msg));
                 Log.v(TAG, "mSMSAlarm is false - not sending");
             }
         }
@@ -2174,7 +2177,7 @@ public class SdServer extends Service implements SdDataReceiver {
      * set the alarm standing flags to false to allow alarm phase to reset to current value.
      */
     public void acceptAlarm() {
-        Log.i(TAG, "acceptAlarm()");
+        Log.i(TAG, "acceptAlarm() - cancelling sms episode");
         mSdData.alarmStanding = false;
         mSdData.fallAlarmStanding = false;
         mSmsEpisodeActive = false;  // #249 episode over - next alarm should send a fresh SMS

@@ -5,16 +5,23 @@ import android.telephony.SmsMessage;
 import java.util.Calendar;
 import java.util.Locale;
 
+import uk.org.openseizuredetector.data.logging.Log;
+
 /** Builds alert texts that always fit into a single SMS, whatever the alphabet. */
 public final class SmsText {
+    private static final String TAG = "SmsText";
+
     /** SMS Annunciator looks for this code to recognise OSD alerts - do not remove. */
     private static final String OSD_MARKER = " 1651f3";
 
     private SmsText() {
+        Log.d(TAG, "SmsText constructor");
     }
 
     public static boolean fitsOneSms(String s) {
-        return SmsMessage.calculateLength(s, false)[0] == 1;
+        boolean retVal = SmsMessage.calculateLength(s, false)[0] == 1;
+        Log.d(TAG, "fitsOneSms: " + s + " -> " + retVal);
+        return retVal;
     }
 
     // Locale.US avoids non-Latin digits and decimal commas
@@ -26,9 +33,11 @@ public final class SmsText {
 
     /** Cuts msg (never the suffix) until the whole text fits one SMS. */
     private static String fit(String msg, String suffix) {
+        Log.d(TAG, "fit: msg=" + msg + ", suffix=" + suffix);
         while (!msg.isEmpty() && !fitsOneSms(msg + suffix)) {
             msg = msg.substring(0, msg.offsetByCodePoints(msg.length(), -1));
         }
+        Log.d(TAG, "fit: result=" + msg + suffix);
         return msg + suffix;
     }
 
