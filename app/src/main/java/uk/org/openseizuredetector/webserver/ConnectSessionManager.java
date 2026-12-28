@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 
  * Each session:
  * - Has a randomly generated 6-digit PIN
- * - Is valid for 60 seconds
+ * - Is valid for 3 minutes (the phone shows a fresh PIN when it runs out, while its screen is open)
  * - Can have up to 5 failed authentication attempts per IP
  * - After 5 failures, an IP is locked out for 5 minutes
  * - Ends after 10 wrong PINs in total, from any addresses.  The per-IP limit alone does not stop
@@ -21,7 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class ConnectSessionManager {
     private static final String TAG = "ConnectSessionManager";
-    private static final long SESSION_TIMEOUT_MS = 60000;      // 60 seconds
+    /** How long a PIN can be used, in seconds. */
+    public static final long SESSION_SECONDS = 180;
+    private static final long SESSION_TIMEOUT_MS = SESSION_SECONDS * 1000;
     private static final long LOCKOUT_DURATION_MS = 300000;    // 5 minutes
     private static final int MAX_ATTEMPTS = 5;
     private static final int MAX_TOTAL_FAILURES = 10;
@@ -48,7 +50,7 @@ public class ConnectSessionManager {
             isActive = true;
             failedAttempts.clear();
             totalFailures = 0;
-            Log.i(TAG, "New session started, expires in 60s");
+            Log.i(TAG, "New session started, expires in " + SESSION_SECONDS + "s");
         }
     }
     
@@ -65,52 +67,69 @@ public class ConnectSessionManager {
      * @return true if PIN is valid, false otherwise
      */
     public boolean validatePin(String pin, String clientIp) {
+        return checkPin(pin, clientIp) == PinCheck.OK;
+    }
+
+    /** The result of checking a PIN, so that the person typing it can be told what to do. */
+    public enum PinCheck {
+        /** The PIN was right. */
+        OK,
+        /** The PIN was wrong. */
+        WRONG_PIN,
+        /** There is no PIN to match: it expired, was used, was given up, or was never started. */
+        NO_ACTIVE_PIN,
+        /** This address has made too many wrong tries and must wait. */
+        LOCKED_OUT
+    }
+
+    /** Like {@link #validatePin}, but says why a PIN was not accepted. */
+    public PinCheck checkPin(String pin, String clientIp) {
         synchronized (lock) {
             if (!isActive) {
-                Log.v(TAG, "validatePin() - no active session");
-                return false;
+                Log.v(TAG, "checkPin() - no active session");
+                return PinCheck.NO_ACTIVE_PIN;
             }
-            
+
             if (System.currentTimeMillis() > expiresAt) {
                 isActive = false;
-                Log.i(TAG, "validatePin() - session expired");
-                return false;
+                Log.i(TAG, "checkPin() - session expired");
+                return PinCheck.NO_ACTIVE_PIN;
             }
-            
+
             // Check if IP is locked out
             Long lockoutTime = lockoutUntil.get(clientIp);
             if (lockoutTime != null && System.currentTimeMillis() < lockoutTime) {
-                Log.w(TAG, "validatePin() - IP " + clientIp + " is locked out until " + lockoutTime);
-                return false;
+                Log.w(TAG, "checkPin() - IP " + clientIp + " is locked out until " + lockoutTime);
+                return PinCheck.LOCKED_OUT;
             }
-            
+
             // Check attempts
             int attempts = failedAttempts.getOrDefault(clientIp, 0);
             if (attempts >= MAX_ATTEMPTS) {
                 lockoutUntil.put(clientIp, System.currentTimeMillis() + LOCKOUT_DURATION_MS);
-                Log.w(TAG, "validatePin() - IP " + clientIp + " exceeded max attempts, locked out");
-                return false;
+                Log.w(TAG, "checkPin() - IP " + clientIp + " exceeded max attempts, locked out");
+                return PinCheck.LOCKED_OUT;
             }
-            
-            // Validate PIN (case-sensitive, exact match)
+
+            // Validate PIN (exact match, compared in constant time)
             if (!samePin(pin, activePin)) {
                 failedAttempts.put(clientIp, attempts + 1);
                 totalFailures++;
-                Log.w(TAG, "validatePin() - invalid PIN from " + clientIp + ", attempt " + (attempts + 1));
+                Log.w(TAG, "checkPin() - invalid PIN from " + clientIp + ", attempt " + (attempts + 1));
                 if (totalFailures >= MAX_TOTAL_FAILURES) {
                     isActive = false;
-                    Log.w(TAG, "validatePin() - too many wrong PINs, session closed");
+                    Log.w(TAG, "checkPin() - too many wrong PINs, session closed");
                 }
-                return false;
+                return PinCheck.WRONG_PIN;
             }
-            
+
             // Success - clear the session so this PIN cannot be reused
             isActive = false;
-            Log.i(TAG, "validatePin() - PIN validated successfully from " + clientIp);
-            return true;
+            Log.i(TAG, "checkPin() - PIN validated successfully from " + clientIp);
+            return PinCheck.OK;
         }
     }
-    
+
     /**
      * Get the currently active PIN (if session is still valid).
      * 

@@ -35,7 +35,7 @@ this header. The key is given once, by the PIN (or the QR code), and is never se
 ### Pairing flow
 
 1. **Host initiates pairing:** the Connect screen calls `POST /auth/session` from localhost.
-2. **Host displays PIN:** 6-digit PIN, valid for 60 seconds.
+2. **Host displays PIN:** 6-digit PIN, valid for 3 minutes.
 3. **Device submits PIN:** `POST /auth/connect` with `{"pin": "..."}` (a browser) or `{"pin": "...", "name": "..."}` (a Network Data Source). Both receive the same response.
 4. **Future requests** are signed with the returned key.
 
@@ -46,7 +46,7 @@ use these endpoints.
 
 #### `POST /auth/session`
 
-Creates a new pairing session with a 60-second validity window.
+Creates a new pairing session with a 3-minute (180-second) validity window.
 
 **Access:** Localhost only (127.0.0.1). Remote access is rejected with HTTP 403.
 
@@ -57,7 +57,7 @@ Creates a new pairing session with a 60-second validity window.
 {
   "status": "ok",
   "pin": "482917",
-  "expiresIn": 60
+  "expiresIn": 180
 }
 ```
 
@@ -103,10 +103,13 @@ address of the requesting device.
 ```json
 {
   "status": "error",
-  "message": "Invalid or expired PIN",
+  "code": "wrong_pin",
+  "message": "That PIN is not right. Check the 6 digits shown on the phone.",
   "expiresIn": 45
 }
 ```
+
+`code` is `wrong_pin`, `pin_expired` (no PIN is active: it ran out, was used, or was given up after too many wrong tries) or `locked_out` (this address must wait). `message` is written for the person typing the PIN.
 
 **Rate Limiting:**
 - 5 failed attempts per IP → 5-minute lockout
@@ -176,7 +179,7 @@ With *Require Authentication* on, a remote request to any of these needs a signe
 
 #### `POST /auth/session`
 
-Creates a new pairing session with a 60-second validity window.
+Creates a new pairing session with a 3-minute (180-second) validity window.
 
 **Access:** Localhost only (127.0.0.1). Remote access is rejected with HTTP 403.
 
@@ -187,7 +190,7 @@ Creates a new pairing session with a 60-second validity window.
 {
   "status": "ok",
   "pin": "482917",
-  "expiresIn": 60
+  "expiresIn": 180
 }
 ```
 
@@ -233,7 +236,8 @@ address of the requesting device.
 ```json
 {
   "status": "error",
-  "message": "Invalid or expired PIN",
+  "code": "wrong_pin",
+  "message": "That PIN is not right. Check the 6 digits shown on the phone.",
   "expiresIn": 45
 }
 ```
@@ -315,7 +319,7 @@ Requests from the loopback address bypass authentication.
 
 #### `POST /auth/session`
 
-Creates a new pairing session with a 60-second validity window.
+Creates a new pairing session with a 3-minute (180-second) validity window.
 
 **Access:** Localhost only (127.0.0.1). Remote access is rejected with HTTP 403.
 
@@ -326,7 +330,7 @@ Creates a new pairing session with a 60-second validity window.
 {
   "status": "ok",
   "pin": "482917",
-  "expiresIn": 60
+  "expiresIn": 180
 }
 ```
 
@@ -369,7 +373,8 @@ Remote device submits PIN to authenticate and receive bearer token.
 ```json
 {
   "status": "error",
-  "message": "Invalid or expired PIN",
+  "code": "wrong_pin",
+  "message": "That PIN is not right. Check the 6 digits shown on the phone.",
   "expiresIn": 45
 }
 ```

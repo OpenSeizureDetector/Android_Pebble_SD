@@ -162,10 +162,7 @@ public class PairedDeviceStore implements RequestVerifier.KeyLookup {
     }
 
     private Offer createDevice(String name, long pendingUntil) {
-        String cleanName = name == null ? "" : name.trim();
-        if (cleanName.isEmpty()) cleanName = "Device";
-        if (cleanName.length() > PairingPayload.MAX_NAME_LENGTH)
-            cleanName = cleanName.substring(0, PairingPayload.MAX_NAME_LENGTH);
+        String cleanName = DeviceNames.clean(name, "Device");
 
         String id = bytesToHex(RequestSigner.randomBytes(8));
         byte[] key = RequestSigner.randomBytes(PairingPayload.KEY_BYTES);
@@ -189,18 +186,25 @@ public class PairedDeviceStore implements RequestVerifier.KeyLookup {
         return new Offer(toDevice(o), key);
     }
 
-    /** Called after a request from this entry was verified. */
-    public synchronized void markUsed(String deviceId) {
+    /**
+     * Called after a request from this device was verified.
+     *
+     * @return the device if this request completed its pairing (a device that was shown a QR code
+     *         is "pending" until its first signed request), otherwise null.
+     */
+    public synchronized Device markUsed(String deviceId) {
         long now = mClock.getAsLong();
         JSONArray arr = load();
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o == null || !deviceId.equals(o.optString("id"))) continue;
             boolean changed = false;
+            boolean activated = false;
             try {
                 if (o.optLong("pending", 0) != 0) {
                     o.put("pending", 0);
                     changed = true;
+                    activated = true;
                     Log.i(TAG, "markUsed(): device " + deviceId + " is now paired");
                 }
                 if (now - o.optLong("seen", 0) > LAST_SEEN_UPDATE_MS) {
@@ -211,8 +215,9 @@ public class PairedDeviceStore implements RequestVerifier.KeyLookup {
                 Log.e(TAG, "markUsed(): " + e);
             }
             if (changed) save(arr);
-            return;
+            return activated ? toDevice(o) : null;
         }
+        return null;
     }
 
     public synchronized boolean revoke(String deviceId) {

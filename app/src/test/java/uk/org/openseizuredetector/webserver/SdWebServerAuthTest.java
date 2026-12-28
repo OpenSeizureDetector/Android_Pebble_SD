@@ -331,6 +331,47 @@ public class SdWebServerAuthTest {
         assertEquals("Web browser " + REMOTE, store().list().get(0).name);
     }
 
+    private static String errorCode(NanoHTTPD.Response response) throws Exception {
+        return new JSONObject(bodyText(response)).getString("code");
+    }
+
+    @Test
+    public void pin_anExpiredPinAndAWrongPinAreToldApart() throws Exception {
+        NanoHTTPD.Response noSession = post("/auth/connect", REMOTE, null, "{\"pin\":\"123456\"}");
+        assertEquals(UNAUTHORIZED, status(noSession));
+        assertEquals("pin_expired", errorCode(noSession));
+
+        String pin = startSession();
+        String wrong = pin.equals("111111") ? "222222" : "111111";
+        NanoHTTPD.Response wrongPin = post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}");
+        assertEquals(UNAUTHORIZED, status(wrongPin));
+        assertEquals("wrong_pin", errorCode(wrongPin));
+    }
+
+    @Test
+    public void pin_aLockedOutAddressIsToldToWait() throws Exception {
+        String pin = startSession();
+        String wrong = pin.equals("111111") ? "222222" : "111111";
+        for (int i = 0; i < 5; i++) {
+            post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}");
+        }
+        NanoHTTPD.Response locked = post("/auth/connect", REMOTE, null, "{\"pin\":\"" + wrong + "\"}");
+        assertEquals(UNAUTHORIZED, status(locked));
+        assertEquals("locked_out", errorCode(locked));
+    }
+
+    @Test
+    public void pin_aPinLastsThreeMinutes() throws Exception {
+        NanoHTTPD.Response response = post("/auth/session", LOCAL, null, null);
+        assertEquals(180, new JSONObject(bodyText(response)).getLong("expiresIn"));
+    }
+
+    @Test
+    public void pin_deviceNameIsCleaned() throws Exception {
+        pairRaw(REMOTE, startSession(), "  Anna's   tablet\\u0007 ");
+        assertEquals("Anna's tablet", store().list().get(0).name);
+    }
+
     // ---- Signed device credentials ----------------------------------------------------------
 
     @Test

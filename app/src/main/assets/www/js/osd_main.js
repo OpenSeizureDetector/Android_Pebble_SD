@@ -187,6 +187,9 @@ function showPairing(message) {
    $("#pairMessage").text(message);
    if ($("#pairPanel").prop("hidden")) {        // focus only when the panel first appears
       $("#pairPanel").prop("hidden", false);
+      if (!$.trim($("#pairName").val())) {         // suggest a name for this browser
+         $("#pairName").val(OsdAuth.guessDeviceName(navigator.userAgent));
+      }
       $("#pairPin").focus();
    }
 }
@@ -201,6 +204,7 @@ function submit_pin() {
    var pin = $.trim($("#pairPin").val());
    $("#pairError").text("");
    $("#pairButton").prop("disabled", true);
+   var deviceName = $.trim($("#pairName").val());
    OsdAuth.pair(pin,
       function() {                                  // paired: ask for data straight away
          $("#pairButton").prop("disabled", false);
@@ -211,7 +215,8 @@ function submit_pin() {
       function(message) {
          $("#pairButton").prop("disabled", false);
          $("#pairError").text(message);
-      });
+      },
+      deviceName);
    return false;
 }
 

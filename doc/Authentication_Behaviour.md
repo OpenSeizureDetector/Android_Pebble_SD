@@ -72,11 +72,11 @@ There are two ways to pair. Both create a device entry in the same store, and bo
 |---|---|
 | P-1 | Pairing starts only from the host. The host app's Connect screen calls `POST /auth/session` from the local device and displays the PIN. |
 | P-2 | The PIN has 6 digits. It is generated with `SecureRandom`. |
-| P-3 | A PIN is valid for 60 seconds after it is created. |
+| P-3 | A PIN is valid for 3 minutes (180 seconds) after it is created. While the Connect screen is open, the phone makes a new PIN when the old one runs out. |
 | P-4 | Creating a new session replaces any previous PIN. Only one PIN is valid at a time. |
 | P-5 | `POST /auth/connect` with the correct PIN ends the session and creates a device entry. The same PIN cannot be used again. |
 | P-6 | `POST /auth/connect` with a wrong PIN returns **401** and counts as a failed attempt from that address. |
-| P-7 | An expired PIN, or a request made when no session is active, returns **401** "Invalid or expired PIN". |
+| P-7 | An expired PIN, or a request made when no session is active, returns **401** with `"code": "pin_expired"` and the message "That PIN has expired. Look at the phone for the new PIN." |
 | P-8 | An empty or missing PIN returns **400** "PIN is required". |
 | P-9 | After 5 failed attempts from one address, that address is locked out for 5 minutes. Locked-out attempts return **401**, even with the correct PIN. |
 | P-10 | Starting a new session clears all failed-attempt counts. |
@@ -86,6 +86,9 @@ There are two ways to pair. Both create a device entry in the same store, and bo
 | P-14 | The name in the body (`"name"`) labels the device. Without one it is labelled `Web browser <address>`. |
 | P-15 | After 10 wrong PINs in total, from any addresses, the session ends and its PIN no longer works, even for the correct PIN. A new session (P-1) is then needed. |
 | P-16 | `POST /auth/connect` with a `Content-Length` over 1024 bytes returns **400** without the body being read. |
+| P-17 | A wrong PIN returns **401** with `"code": "wrong_pin"` ("That PIN is not right. Check the 6 digits shown on the phone."). An address that has made too many wrong tries (P-9) gets **401** with `"code": "locked_out"`. |
+| P-18 | The name of a device is cleaned before it is stored: control characters are removed, spaces are tidied, and it is cut to 64 characters. The browser page suggests a name (for example "Firefox on Windows") that the person can change. |
+| P-19 | When a device pairs (by PIN, or by the first signed request after a QR code), the phone shows a notification "New device paired" with the device name. |
 
 ### 5.2 Pairing by QR code
 
@@ -177,6 +180,9 @@ The tests are in `SdWebServerAuthTest`, `PairedDeviceStoreTest`, `ClientCredenti
 - [x] Path is checked after decoding [S-6]
 - [x] Ten wrong PINs from different addresses end the session; nine do not; a new session resets the count [P-15]
 - [x] An oversized `/auth/connect` body is refused [P-16]
+- [x] A wrong PIN, an expired PIN and a locked-out address are told apart [P-7, P-17] (`ConnectSessionManagerTest`)
+- [x] A PIN lasts 3 minutes [P-3]
+- [x] Device names are cleaned [P-18] (`DeviceNamesTest`); the browser sends the name it is given (`osd_auth_pairing_test.js`) and suggests one (`osd_auth_signing_test.js`)
 - [x] Every response carries `X-OSD-Time` [S-5]
 - [x] Two devices both work [T-1]
 - [x] Removing one device leaves the others working [T-4, T-7]

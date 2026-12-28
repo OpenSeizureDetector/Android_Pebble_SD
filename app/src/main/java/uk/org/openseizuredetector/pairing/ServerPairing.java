@@ -12,7 +12,7 @@ import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
-import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.google.zxing.client.android.Intents;
 import com.journeyapps.barcodescanner.ScanContract;
@@ -104,7 +104,7 @@ public final class ServerPairing {
                 confirm(ctx, result.getContents(), callback);
                 break;
             case CAMERA_PERMISSION_DENIED:
-                new AlertDialog.Builder(ctx)
+                new MaterialAlertDialogBuilder(ctx)
                         .setTitle(R.string.pair_camera_denied_title)
                         .setMessage(R.string.pair_camera_denied_message)
                         .setPositiveButton(R.string.pair_option_type, (d, w) -> typeCode(ctx, callback))
@@ -136,7 +136,7 @@ public final class ServerPairing {
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(input, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(ctx)
+        new MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.pair_option_type)
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) ->
@@ -159,7 +159,7 @@ public final class ServerPairing {
         }
         String name = payload.serverName.isEmpty() ? ctx.getString(R.string.pair_unnamed_server)
                 : payload.serverName;
-        new AlertDialog.Builder(ctx)
+        new MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.pair_confirm_title)
                 .setMessage(ctx.getString(R.string.pair_confirm_message, name, payload.host))
                 .setPositiveButton(R.string.pair_confirm_ok, (d, w) -> callback.onPaired(payload))

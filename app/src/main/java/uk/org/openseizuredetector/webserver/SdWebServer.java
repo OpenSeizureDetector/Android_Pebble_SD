@@ -14,7 +14,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
 import uk.org.openseizuredetector.data.logging.Log;
+import uk.org.openseizuredetector.pairing.DeviceNames;
 import uk.org.openseizuredetector.pairing.PairedDeviceStore;
+import uk.org.openseizuredetector.pairing.PairingNotifier;
 import uk.org.openseizuredetector.pairing.RequestSigner;
 import uk.org.openseizuredetector.pairing.RequestVerifier;
 
@@ -96,7 +98,12 @@ public class SdWebServer extends NanoHTTPD {
             unauthorized.addHeader("WWW-Authenticate", "Bearer");
             return unauthorized;
         }
-        PairedDeviceStore.getInstance(mContext).markUsed(verdict.deviceId);
+        // The first signed request from a device that was shown a QR code completes its pairing.
+        PairedDeviceStore.Device justPaired =
+                PairedDeviceStore.getInstance(mContext).markUsed(verdict.deviceId);
+        if (justPaired != null) {
+            PairingNotifier.notifyDevicePaired(mContext, justPaired.name);
+        }
         return null;
     }
 
@@ -525,7 +532,7 @@ public class SdWebServer extends NanoHTTPD {
             JSONObject response = new JSONObject();
             response.put("status", "ok");
             response.put("pin", mConnectSessionManager.getActivePin());
-            response.put("expiresIn", 60);  // 60 seconds
+            response.put("expiresIn", ConnectSessionManager.SESSION_SECONDS);
 
             Response res = new Response(Response.Status.OK, "application/json", response.toString());
             res.addHeader("Cache-Control", "no-cache");
@@ -600,27 +607,45 @@ public class SdWebServer extends NanoHTTPD {
         String clientIp = session.getHeaders().get("remote-addr");
         if (clientIp == null) clientIp = "unknown";
 
-        // Validate PIN
-        if (!mConnectSessionManager.validatePin(pin, clientIp)) {
+        // Validate PIN.  The answer says what went wrong, so that the person typing it knows
+        // whether to look at the phone again (wrong PIN), ask for a new one (expired) or wait.
+        ConnectSessionManager.PinCheck check = mConnectSessionManager.checkPin(pin, clientIp);
+        if (check != ConnectSessionManager.PinCheck.OK) {
+            String code;
+            String message;
+            switch (check) {
+                case LOCKED_OUT:
+                    code = "locked_out";
+                    message = "Too many wrong PINs from this device. Wait a few minutes, then try again.";
+                    break;
+                case NO_ACTIVE_PIN:
+                    code = "pin_expired";
+                    message = "That PIN has expired. Look at the phone for the new PIN.";
+                    break;
+                default:
+                    code = "wrong_pin";
+                    message = "That PIN is not right. Check the 6 digits shown on the phone.";
+                    break;
+            }
             try {
                 JSONObject error = new JSONObject();
                 error.put("status", "error");
-                error.put("message", "Invalid or expired PIN");
+                error.put("code", code);
+                error.put("message", message);
                 long expiresIn = mConnectSessionManager.getExpiresInMillis() / 1000;
                 if (expiresIn > 0) {
                     error.put("expiresIn", expiresIn);
                 }
                 return new Response(Response.Status.UNAUTHORIZED, "application/json", error.toString());
             } catch (Exception e) {
-                return new Response(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT,
-                        "Invalid or expired PIN");
+                return new Response(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, message);
             }
         }
 
-        String name = deviceName != null && !deviceName.trim().isEmpty()
-                ? deviceName : "Web browser " + clientIp;
+        String name = DeviceNames.clean(deviceName, "Web browser " + clientIp);
         try {
             PairedDeviceStore.Offer offer = PairedDeviceStore.getInstance(mContext).createActive(name);
+            PairingNotifier.notifyDevicePaired(mContext, offer.device.name);
             JSONObject response = new JSONObject();
             response.put("status", "ok");
             response.put("id", offer.device.id);

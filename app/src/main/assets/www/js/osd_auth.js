@@ -99,8 +99,9 @@ const OsdAuth = (() => {
      * @param pin        the 6-digit PIN
      * @param onSuccess  called with no arguments once the credential is stored
      * @param onError    called with a message for the user
+     * @param name       optional name for this browser, shown in the phone's list of paired devices
      */
-    function pair(pin, onSuccess, onError) {
+    function pair(pin, onSuccess, onError, name) {
         if (!/^\d{6}$/.test(pin)) {
             onError('The PIN is 6 digits.');
             return;
@@ -108,7 +109,7 @@ const OsdAuth = (() => {
         fetch('/auth/connect', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pin: pin })
+            body: JSON.stringify(name ? { pin: pin, name: String(name).slice(0, 64) } : { pin: pin })
         })
         .then(function (resp) {
             noteServerTime(resp.headers.get(SERVER_TIME_HEADER));
@@ -123,7 +124,7 @@ const OsdAuth = (() => {
                 } else if (resp.status === 400) {
                     onError('Enter the PIN shown on the phone.');
                 } else if (resp.status === 403) {
-                    onError('Remote access is turned off on the phone.');
+                    onError('The phone refused the request (HTTP 403).');
                 } else {
                     onError('The phone did not accept the PIN (HTTP ' + resp.status + ').');
                 }
@@ -298,6 +299,30 @@ const OsdAuth = (() => {
         return sha256(concat(opad, sha256(concat(ipad, msg))));
     }
 
+    /**
+     * A readable name for this browser, such as "Firefox on Windows", from its user-agent text.
+     * Only used as a suggestion that the person can change before pairing.
+     */
+    function guessDeviceName(userAgent) {
+        const ua = String(userAgent || '');
+        let browser = 'Web browser';
+        if (/Edg(e|A|iOS)?\//.test(ua)) browser = 'Edge';
+        else if (/OPR\/|Opera/.test(ua)) browser = 'Opera';
+        else if (/SamsungBrowser\//.test(ua)) browser = 'Samsung Internet';
+        else if (/Firefox\/|FxiOS\//.test(ua)) browser = 'Firefox';
+        else if (/Chrome\/|CriOS\//.test(ua)) browser = 'Chrome';
+        else if (/Safari\//.test(ua)) browser = 'Safari';
+        let os = '';
+        if (/Windows/.test(ua)) os = 'Windows';
+        else if (/Android/.test(ua)) os = 'Android';
+        else if (/iPhone/.test(ua)) os = 'iPhone';
+        else if (/iPad/.test(ua)) os = 'iPad';
+        else if (/CrOS/.test(ua)) os = 'ChromeOS';
+        else if (/Mac OS X|Macintosh/.test(ua)) os = 'Mac';
+        else if (/Linux|X11/.test(ua)) os = 'Linux';
+        return os ? browser + ' on ' + os : browser;
+    }
+
     function init() {
         // Nothing to restore: the credential is read from localStorage when it is needed.
     }
@@ -311,6 +336,7 @@ const OsdAuth = (() => {
         setupAjaxInterceptor,
         noteServerTime,
         authorizationFor,
+        guessDeviceName,
         // Exposed for tests of the signature.
         signRequest,
         sha256,

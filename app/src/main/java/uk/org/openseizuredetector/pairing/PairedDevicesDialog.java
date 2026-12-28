@@ -3,7 +3,7 @@ package uk.org.openseizuredetector.pairing;
 import android.content.Context;
 import android.text.format.DateUtils;
 
-import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.List;
 
@@ -23,7 +23,7 @@ public final class PairedDevicesDialog {
         final PairedDeviceStore store = PairedDeviceStore.getInstance(ctx);
         final List<PairedDeviceStore.Device> devices = store.list();
         if (devices.isEmpty()) {
-            new AlertDialog.Builder(ctx)
+            new MaterialAlertDialogBuilder(ctx)
                     .setTitle(R.string.pair_devices_title)
                     .setMessage(R.string.pair_devices_none)
                     .setPositiveButton(android.R.string.ok, null)
@@ -45,11 +45,11 @@ public final class PairedDevicesDialog {
             }
             labels[i] = d.name + "\n" + state;
         }
-        new AlertDialog.Builder(ctx)
+        new MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.pair_devices_title)
                 .setItems(labels, (dialog, which) -> confirmRevoke(ctx, store, devices.get(which)))
                 .setNeutralButton(R.string.pair_revoke_all, (dialog, which) ->
-                        new AlertDialog.Builder(ctx)
+                        new MaterialAlertDialogBuilder(ctx)
                                 .setMessage(R.string.pair_revoke_all_confirm)
                                 .setPositiveButton(R.string.pair_revoke, (d, w) -> store.revokeAll())
                                 .setNegativeButton(android.R.string.cancel, null)
@@ -59,7 +59,7 @@ public final class PairedDevicesDialog {
     }
 
     private static void confirmRevoke(Context ctx, PairedDeviceStore store, PairedDeviceStore.Device d) {
-        new AlertDialog.Builder(ctx)
+        new MaterialAlertDialogBuilder(ctx)
                 .setMessage(ctx.getString(R.string.pair_revoke_confirm, d.name))
                 .setPositiveButton(R.string.pair_revoke, (dialog, which) -> store.revoke(d.id))
                 .setNegativeButton(android.R.string.cancel, null)
