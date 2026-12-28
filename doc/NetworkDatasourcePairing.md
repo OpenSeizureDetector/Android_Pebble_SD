@@ -55,7 +55,7 @@ device is *pending* until its first valid request, and a pending device that is 
 
 The receiving phone sends the PIN to `POST /auth/connect` with `{"pin": "...", "name": "..."}`.
 The host creates an active device entry and returns its `id` and `key` once. The key is therefore
-sent over plain HTTP, once, during the 60-second life of the PIN.
+sent over plain HTTP, once, during the 3-minute life of the PIN.
 
 A web browser pairs in exactly the same way (with `{"pin": "..."}`), and then signs its data requests
 with the same key. Its key is kept in `localStorage` (see `doc/Authentication_Behaviour.md`, section 7).
@@ -72,7 +72,7 @@ Android dependencies and is unit tested on a plain JVM.
   data to a receiving phone.  Fixing that (and encryption) needs TLS with a certificate pinned
   by the QR code; the QR format is versioned so the fingerprint can be added later.
 * **PIN pairing sends the key over plain HTTP**, once. A passive observer during that
-  60-second window could copy the key and sign requests with it. QR pairing does not have this
+  3-minute window could copy the key and sign requests with it. QR pairing does not have this
   exposure, so QR is the recommended way to pair. The PIN route exists so that existing
   workflows still work.
 * **Only GET requests** are accepted with the device credential, because the signature does not

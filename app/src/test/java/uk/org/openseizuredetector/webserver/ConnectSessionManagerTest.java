@@ -181,4 +181,43 @@ public class ConnectSessionManagerTest {
         assertFalse(manager.validatePin(null, TEST_IP));
         assertTrue(manager.hasActiveSession());
     }
+
+    @Test
+    public void testCheckPinSaysWhyAPinWasNotAccepted() {
+        // no session yet
+        assertEquals(ConnectSessionManager.PinCheck.NO_ACTIVE_PIN, manager.checkPin("123456", TEST_IP));
+
+        manager.startNewSession();
+        String pin = manager.getActivePin();
+        String wrong = pin.equals("000000") ? "000001" : "000000";
+
+        assertEquals(ConnectSessionManager.PinCheck.WRONG_PIN, manager.checkPin(wrong, TEST_IP));
+        assertEquals(ConnectSessionManager.PinCheck.OK, manager.checkPin(pin, TEST_IP));
+        // the PIN has been used up
+        assertEquals(ConnectSessionManager.PinCheck.NO_ACTIVE_PIN, manager.checkPin(pin, TEST_IP));
+    }
+
+    @Test
+    public void testCheckPinReportsALockedOutAddress() {
+        manager.startNewSession();
+        String wrong = manager.getActivePin().equals("000000") ? "000001" : "000000";
+        for (int i = 0; i < 5; i++) {
+            assertEquals(ConnectSessionManager.PinCheck.WRONG_PIN, manager.checkPin(wrong, TEST_IP));
+        }
+
+        assertEquals(ConnectSessionManager.PinCheck.LOCKED_OUT, manager.checkPin(wrong, TEST_IP));
+        assertEquals(ConnectSessionManager.PinCheck.LOCKED_OUT,
+                manager.checkPin(manager.getActivePin(), TEST_IP));
+    }
+
+    @Test
+    public void testAPinLastsThreeMinutes() {
+        manager.startNewSession();
+
+        long expiresIn = manager.getExpiresInMillis();
+
+        assertEquals(180, ConnectSessionManager.SESSION_SECONDS);
+        assertTrue("A PIN should last longer than two minutes", expiresIn > 120000);
+        assertTrue("A PIN should not last longer than three minutes", expiresIn <= 180000);
+    }
 }

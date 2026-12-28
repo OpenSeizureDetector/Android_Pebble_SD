@@ -2,15 +2,18 @@ const fs = require('fs'), vm = require('vm'), http = require('http'), nodeCrypto
 const src = fs.readFileSync(require('path').join(__dirname, '../../main/assets/www/js/osd_auth.js'), 'utf8');
 const devices = {};            // id -> key
 let pin = '482917', pinUsed = false;
+const pairBodies = [];        // the body of every request that paired a device
 const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', c => body += c);
   req.on('end', () => {
     res.setHeader('X-OSD-Time', String(Math.floor(Date.now() / 1000) + 30));   // phone clock 30 s ahead
     if (req.method === 'POST' && req.url === '/auth/connect') {
-      const pinOk = JSON.parse(body).pin === pin && !pinUsed;
+      const parsedBody = JSON.parse(body);
+      const pinOk = parsedBody.pin === pin && !pinUsed;
       if (!pinOk) { res.writeHead(401, {'Content-Type':'application/json'}); return res.end('{"status":"error","message":"Invalid or expired PIN"}'); }
       pinUsed = true;
+      pairBodies.push(parsedBody);
       const id = '0123456789abcdef', key = nodeCrypto.randomBytes(32);
       devices[id] = key;
       res.writeHead(200, {'Content-Type':'application/json'});
@@ -63,5 +66,13 @@ server.listen(0, '127.0.0.1', async () => {
   // 6. path with a space, as /logs/<name> uses
   r = await A.signedFetch('/logs/Data%20log.csv');
   log('signed /logs/Data log.csv ->', r.status, '(expect 200: the mock accepts any correctly signed path)');
+  // 7. a device name is sent when one is given, and left out when not
+  pin = '111111'; pinUsed = false;
+  await new Promise(res => A.pair(pin, () => res(), msg => { log('named pairing failed:', msg); res(); }, "Anna's tablet"));
+  let fails = 0;
+  const check = (name, ok) => { log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fails++; };
+  check('no name sent when none given', pairBodies.length >= 1 && !('name' in pairBodies[0]));
+  check('name sent when given', pairBodies.length >= 2 && pairBodies[1].name === "Anna's tablet");
   server.close();
+  process.exit(fails ? 1 : 0);
 });

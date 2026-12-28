@@ -15,6 +15,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
@@ -51,7 +53,7 @@ public final class PairDeviceDialog {
         box.addView(nameInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        new AlertDialog.Builder(ctx)
+        new MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.pair_add_title)
                 .setMessage(R.string.pair_add_message)
                 .setView(box)
@@ -105,7 +107,7 @@ public final class PairDeviceDialog {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(manual);
 
-        final AlertDialog dialog = new AlertDialog.Builder(ctx)
+        final AlertDialog dialog = new MaterialAlertDialogBuilder(ctx)
                 .setTitle(ctx.getString(R.string.pair_show_title, offer.device.name))
                 .setView(root)
                 .setPositiveButton(R.string.pair_done, null)
@@ -119,7 +121,7 @@ public final class PairDeviceDialog {
                 if (!dialog.isShowing()) return;
                 for (PairedDeviceStore.Device d : store.list()) {
                     if (d.id.equals(offer.device.id) && !d.isPending()) {
-                        status.setText(R.string.pair_success);
+                        status.setText(ctx.getString(R.string.pair_success_named, d.name));
                         return;
                     }
                 }

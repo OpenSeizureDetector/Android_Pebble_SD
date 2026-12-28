@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import uk.org.openseizuredetector.data.logging.Log;
@@ -27,6 +29,8 @@ import uk.org.openseizuredetector.activity.main.PinEntryDialog;
 import uk.org.openseizuredetector.pairing.PairingPayload;
 import uk.org.openseizuredetector.pairing.ServerPairing;
 import uk.org.openseizuredetector.discovery.OsdDiscoveryDialog;
+import uk.org.openseizuredetector.discovery.OsdServiceDiscovery;
+import uk.org.openseizuredetector.utils.LocalNetworkPermission;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -317,6 +321,11 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
             validateServer(savedIp, validationText, retryButton);
         }
 
+        // No address yet: look for the transmitting phone ourselves.
+        if (savedIp.isEmpty()) {
+            startAutoDiscovery(ipInput);
+        }
+
         // Validate IP address as user types
         ipInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -414,6 +423,75 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         if (scan != null) scan.setVisibility(state);
         View typeCode = mNetworkConfigView.findViewById(R.id.btn_type_pairing_code);
         if (typeCode != null) typeCode.setVisibility(state);
+    }
+
+    // ---- automatic search for the transmitting phone ----
+
+    private static final long AUTO_FIND_WAIT_MS = 4000;        // after the first phone is found
+    private static final long AUTO_FIND_GIVE_UP_MS = 30000;
+    private OsdServiceDiscovery mAutoDiscovery;
+    private final Handler mAutoHandler = new Handler(Looper.getMainLooper());
+    private final java.util.Map<String, OsdServiceDiscovery.OsdService> mAutoFound =
+            new java.util.LinkedHashMap<>();
+
+    /**
+     * Searches the network quietly while the address field is empty.  If exactly one OSD phone is
+     * found, its address is filled in (and checked like a typed one); if there are several, or none,
+     * nothing changes and the "Find my OSD phone" button is there as before.
+     */
+    private void startAutoDiscovery(final EditText ipInput) {
+        if (!LocalNetworkPermission.isGranted(requireContext())) return;
+        stopAutoDiscovery();
+        mAutoFound.clear();
+        final Runnable decide = () -> {
+            stopAutoDiscovery();
+            if (!isAdded()) return;
+            if (mAutoFound.size() == 1 && ipInput.getText().toString().trim().isEmpty()) {
+                OsdServiceDiscovery.OsdService only = mAutoFound.values().iterator().next();
+                OsdDiscoveryDialog.rememberChoice(requireContext(), only);
+                ipInput.setText(only.host);
+                ipInput.setSelection(ipInput.getText().length());
+                Toast.makeText(requireContext(),
+                        getString(R.string.discovery_auto_filled, only.name), Toast.LENGTH_LONG).show();
+            }
+        };
+        mAutoDiscovery = new OsdServiceDiscovery(requireContext().getApplicationContext(),
+                new OsdServiceDiscovery.Listener() {
+                    @Override
+                    public void onServiceFound(final OsdServiceDiscovery.OsdService service) {
+                        mAutoHandler.post(() -> {
+                            boolean first = mAutoFound.isEmpty();
+                            mAutoFound.put(service.name, service);
+                            if (first) mAutoHandler.postDelayed(decide, AUTO_FIND_WAIT_MS);
+                        });
+                    }
+
+                    @Override
+                    public void onServiceLost(final String name) {
+                        mAutoHandler.post(() -> mAutoFound.remove(name));
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        // Quiet by design: the Find button reports problems when it is used.
+                    }
+                });
+        mAutoDiscovery.start();
+        mAutoHandler.postDelayed(this::stopAutoDiscovery, AUTO_FIND_GIVE_UP_MS);
+    }
+
+    private void stopAutoDiscovery() {
+        if (mAutoDiscovery != null) {
+            mAutoDiscovery.stop();
+            mAutoDiscovery = null;
+        }
+        mAutoHandler.removeCallbacksAndMessages(null);
+    }
+
+    @Override
+    public void onDestroyView() {
+        stopAutoDiscovery();
+        super.onDestroyView();
     }
 
     /**

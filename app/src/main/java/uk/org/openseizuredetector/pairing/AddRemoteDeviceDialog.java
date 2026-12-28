@@ -4,9 +4,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.view.LayoutInflater;
+import android.view.View;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.activity.main.ConnectActivity;
@@ -15,7 +19,7 @@ import uk.org.openseizuredetector.data.logging.Log;
 /**
  * "Add a remote device" (transmitting phone): asks how the other device should pair, then starts
  * that route.  Used by the Remote Access settings and by the main menu, so that both offer the
- * same two choices:
+ * same two choices, as buttons:
  * <ul>
  *   <li>a QR code, which another phone running OSD scans with its camera;</li>
  *   <li>a 6-digit PIN, which is typed into a web browser or into a phone that cannot scan.</li>
@@ -29,21 +33,21 @@ public final class AddRemoteDeviceDialog {
     }
 
     public static void show(final Context ctx) {
-        String[] choices = {
-                ctx.getString(R.string.remote_add_option_qr),
-                ctx.getString(R.string.remote_add_option_pin)
-        };
-        new AlertDialog.Builder(ctx)
+        View view = LayoutInflater.from(ctx).inflate(R.layout.dialog_add_remote_device, null);
+        final AlertDialog dialog = new MaterialAlertDialogBuilder(ctx)
                 .setTitle(R.string.remote_add_device_title)
-                .setItems(choices, (dialog, which) -> {
-                    if (which == 0) {
-                        PairDeviceDialog.show(ctx);
-                    } else {
-                        showPin(ctx);
-                    }
-                })
+                .setView(view)
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+        view.findViewById(R.id.btn_add_qr).setOnClickListener(v -> {
+            dialog.dismiss();
+            PairDeviceDialog.show(ctx);
+        });
+        view.findViewById(R.id.btn_add_pin).setOnClickListener(v -> {
+            dialog.dismiss();
+            showPin(ctx);
+        });
+        dialog.show();
     }
 
     private static void showPin(Context ctx) {

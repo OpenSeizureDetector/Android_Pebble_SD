@@ -3,6 +3,7 @@ package uk.org.openseizuredetector.pairing;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -59,6 +60,21 @@ public class PairedDeviceStoreTest {
         store.markUsed(id);
         assertTrue(store.hasActiveDevices());
         assertFalse(store.list().get(0).isPending());
+    }
+
+    @Test
+    public void markUsedSaysWhenItCompletedAPairing() {
+        PairedDeviceStore.Offer pending = store.createPending("Anna's phone");
+        PairedDeviceStore.Offer active = store.createActive("Tablet");
+
+        PairedDeviceStore.Device justPaired = store.markUsed(pending.device.id);
+        assertNotNull(justPaired);
+        assertEquals("Anna's phone", justPaired.name);
+
+        // later requests, and devices that were active from the start, do not report again
+        assertNull(store.markUsed(pending.device.id));
+        assertNull(store.markUsed(active.device.id));
+        assertNull(store.markUsed("0000000000000000"));
     }
 
     @Test
