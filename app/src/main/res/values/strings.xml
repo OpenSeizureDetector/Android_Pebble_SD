@@ -1148,4 +1148,5 @@
     <string name="pair_confirm_ok">Pair</string>
     <string name="pair_done_toast">Paired. This phone will now use the transmitting phone\'s address.</string>
     <string name="pair_remove_confirm">Remove the pairing? This phone will not be able to connect to a transmitter that only allows paired phones.</string>
+    <string name="news">News</string>
 </resources>
