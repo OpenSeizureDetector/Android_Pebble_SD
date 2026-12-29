@@ -1,4 +1,5 @@
 package uk.org.openseizuredetector.activity.main;
+import uk.org.openseizuredetector.pairing.AddRemoteDeviceDialog;
 import uk.org.openseizuredetector.R;
 
 /*
@@ -248,6 +249,16 @@ public class MainActivity2 extends AppCompatActivity {
         if (sendFalseAlarmSms != null) {
             sendFalseAlarmSms.setVisible(smsEnabled);
         }
+
+        // Adding remote devices only matters while authentication is required, and the web
+        // server is not run at all when this phone is a Network data source (the Remote Access
+        // settings are hidden in that case too, see PrefActivity).
+        MenuItem addRemoteDevice = menu.findItem(R.id.action_connect);
+        if (addRemoteDevice != null) {
+            boolean authRequired = prefs.getBoolean("RequireAuthentication", true);
+            boolean isNetworkSource = "Network".equals(prefs.getString("DataSource", ""));
+            addRemoteDevice.setVisible(authRequired && !isNetworkSource);
+        }
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -336,6 +347,34 @@ public class MainActivity2 extends AppCompatActivity {
         }
     }
 
+    private static final String PREF_AUTH_NOTICE_HANDLED = "AuthenticationNoticeHandled";
+
+    /**
+     * Authentication is now on by default (Remote Access - Require Authentication), so a phone that
+     * has been updated, as opposed to newly installed, tells its user once what changed: devices
+     * that used to connect freely now have to be paired.
+     */
+    private void maybeShowAuthenticationNotice(SharedPreferences prefs) {
+        if (prefs.getBoolean(PREF_AUTH_NOTICE_HANDLED, false)) return;
+        // Whether or not the notice is shown now, it is never shown again.
+        prefs.edit().putBoolean(PREF_AUTH_NOTICE_HANDLED, true).apply();
+        boolean updated = false;
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            updated = info.lastUpdateTime > info.firstInstallTime;
+        } catch (Exception e) {
+            Log.w(TAG, "maybeShowAuthenticationNotice(): " + e);
+        }
+        if (!updated || isFinishing()) return;
+        boolean networkSource = "Network".equals(prefs.getString("DataSource", ""));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.auth_notice_title)
+                .setMessage(networkSource ? R.string.auth_notice_network_message
+                        : R.string.auth_notice_host_message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -348,6 +387,7 @@ public class MainActivity2 extends AppCompatActivity {
             mSharedPrefs.registerOnSharedPreferenceChangeListener(mModePreferenceListener);
         }
         SharedPreferences prefs = mSharedPrefs != null ? mSharedPrefs : PreferenceManager.getDefaultSharedPreferences(this);
+        maybeShowAuthenticationNotice(prefs);
 
         // Work out which tabs to show (algorithms that are switched off get no tab at all).
         Log.v(TAG,"onResume() - getting enabled algorithms from sdServer");
@@ -566,11 +606,21 @@ public class MainActivity2 extends AppCompatActivity {
             Log.i(TAG, "action_about");
             showAbout();
             return true;
+        } else if (itemId == R.id.action_connect) {
+            Log.i(TAG, "action_connect");
+            launchConnectActivity();
+            return true;
         }
 
         return super.onOptionsItemSelected(item);
     }
 
+    /**
+     * Ask how to add a remote device (QR code or PIN), then show it.
+     */
+    private void launchConnectActivity() {
+        AddRemoteDeviceDialog.show(MainActivity2.this);
+    }
 
     /**
      * Returns the ids (TAB_*) of the tabs to show, in screen order. A tab whose algorithm

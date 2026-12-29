@@ -149,7 +149,7 @@ public class WebApiConnection_osdapi extends WebApiConnection {
 
     public boolean isLoggedIn() {
         String authToken = getStoredToken();
-        Log.v(TAG, "isLoggedIn(): token=" + authToken);
+        Log.v(TAG, "isLoggedIn(): token set: " + (authToken != null));
         if (authToken == null || authToken.length() == 0) {
             Log.v(TAG, "isLogged in - not logged in");
             return (false);
@@ -226,7 +226,7 @@ public class WebApiConnection_osdapi extends WebApiConnection {
                 // params.put("name",sname); // passing parameters to server
                 String authToken = getStoredToken();
                 params.put("Authorization: Token " + authToken, authToken);
-                Log.v(TAG, "getParams: params=" + params.toString());
+                Log.v(TAG, "getParams: " + params.size() + " params");
                 return params;
             }
 
@@ -437,7 +437,7 @@ public class WebApiConnection_osdapi extends WebApiConnection {
                 // params.put("name",sname); // passing parameters to server
                 String authToken = getStoredToken();
                 params.put("Authorization: Token " + authToken, authToken);
-                Log.v(TAG, "getParams: params=" + params.toString());
+                Log.v(TAG, "getParams: " + params.size() + " params");
                 //params.put("eventType", String.valueOf(eventType));
                 //params.put("dataTime", dateFormat.format(eventDate));
                 //params.put("desc", eventDesc);
@@ -523,7 +523,7 @@ public class WebApiConnection_osdapi extends WebApiConnection {
                 // params.put("name",sname); // passing parameters to server
                 String authToken = getStoredToken();
                 params.put("Authorization: Token " + authToken, authToken);
-                Log.v(TAG, "getParams: params=" + params.toString());
+                Log.v(TAG, "getParams: " + params.size() + " params");
                 return params;
             }
 

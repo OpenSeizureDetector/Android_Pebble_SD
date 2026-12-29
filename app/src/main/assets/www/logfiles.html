@@ -147,6 +147,7 @@
       .msg, .extra { grid-column: 1 / -1; }
     }
   </style>
+  <script src="js/osd_auth.js"></script>
 </head>
 
 <body>
@@ -190,6 +191,29 @@
   var levelOn = {};      // level -> false when switched off; anything else counts as on
   var showAll = false;
   var current = "";
+
+  // Explains a refused request in words the user can act on.
+  function failText(status) {
+    if (status === 401) return "This browser is not paired with the phone. Open the main page and enter the PIN shown on the phone.";
+    if (status === 403) return "Remote access is turned off on the phone.";
+    return "HTTP " + status;
+  }
+
+  // Download the raw file with the signed request, then save it from a local copy.
+  function downloadRaw(name) {
+    OsdAuth.signedFetch("/logs/" + encodeURIComponent(name))
+      .then(function (r) { if (!r.ok) throw new Error(failText(r.status)); return r.blob(); })
+      .then(function (blob) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      })
+      .catch(function (err) { setMessage("Could not download the file", err.message); });
+  }
 
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) {
@@ -296,13 +320,15 @@
     showAll = false;
     els.file.value = name;
     history.replaceState(null, "", "#file=" + encodeURIComponent(name));
-    els.raw.href = "/logs/" + encodeURIComponent(name);
+    // A plain link cannot send the signed Authorization header, so the download is fetched here.
+    els.raw.href = "#";
     els.raw.setAttribute("download", name);
+    els.raw.onclick = function (e) { e.preventDefault(); downloadRaw(name); };
     els.raw.hidden = false;
     setMessage("Loading", name);
 
-    fetch("/logs/" + encodeURIComponent(name), { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    OsdAuth.signedFetch("/logs/" + encodeURIComponent(name))
+      .then(function (r) { if (!r.ok) throw new Error(failText(r.status)); return r.text(); })
       .then(function (text) {
         entries = parse(text);
         buildChips();
@@ -314,8 +340,8 @@
   }
 
   function loadList() {
-    fetch("/logs", { cache: "no-store" })
-      .then(function (r) { return r.text(); })      // the server labels this JSON as text/html, so parse by hand
+    OsdAuth.signedFetch("/logs")
+      .then(function (r) { if (!r.ok) throw new Error(failText(r.status)); return r.text(); })      // the server labels this JSON as text/html, so parse by hand
       .then(function (t) {
         var names = (JSON.parse(t).logFileList || []).slice().sort().reverse();
         if (!names.length) {

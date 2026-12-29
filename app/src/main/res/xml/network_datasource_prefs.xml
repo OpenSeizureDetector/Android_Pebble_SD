@@ -5,11 +5,20 @@
         android:persistent="false"
         android:summary="@string/discovery_pref_summary"
         android:title="@string/discovery_pref_title" />
+    <uk.org.openseizuredetector.pairing.PairWithServerPreference
+        android:key="PairWithServer"
+        android:persistent="false"
+        android:title="@string/pair_with_server_title" />
     <EditTextPreference
         android:defaultValue="192.168.0.3"
         android:key="ServerIP"
         android:summary="@string/server_ip_summary"
         android:title="@string/server_ip_title" />
+    <Preference
+        android:key="Authenticate"
+        android:title="Authenticate"
+        android:summary="Authenticate with the host device to start monitoring"
+        android:clickable="true" />
     <EditTextPreference
         android:defaultValue="5000"
         android:key="DataUpdatePeriod"
@@ -22,10 +31,5 @@
         android:numeric="integer"
         android:summary="@string/connection_timeout_summary"
         android:title="@string/connection_timeout_title" />
-    <EditTextPreference
-        android:defaultValue="5000"
-        android:key="ReadTimeoutPeriod"
-        android:numeric="integer"
-        android:summary="@string/read_timeout_summary"
-        android:title="@string/read_timeout_title" />
+
 </PreferenceScreen>

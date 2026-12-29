@@ -18,7 +18,7 @@ public final class MotdConfig {
      * While this is empty no signatures can be checked, so unsigned INFO messages are accepted
      * but SECURITY messages are discarded.  Once a key is set, every file must be validly signed.
      */
-    public static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERZEUDimbllYOMaDKhcUZFhlUBiHQXpNyFyNTgZINrXE/dctUqT125B/6xslm9wIhdEWrbaxy9PeiAUJZbEYRjw==";
+    public static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEMw694BGVT8xXeCDFo3oTwHS5JmTrHPwrpN0tTRpMhWwfnGqdzudeWAsMl40yOH8xHjBcr//RqEOjmhwiOYt7Ug==";
 
     /** Settings key (default true) - lets users switch the whole feature, including the fetch, off. */
     public static final String PREF_ENABLED = "pref_motd_enabled";

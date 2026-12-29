@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <CheckBoxPreference
+        android:key="RequireAuthentication"
+        android:defaultValue="true"
+        android:title="@string/require_authentication"
+        android:summary="@string/require_authentication_summary" />
+
+    <!-- Only shown while Require Authentication is on, see RemoteAccessPrefsFragment. -->
+    <PreferenceCategory
+        android:key="pref_remote_devices_category"
+        android:title="@string/remote_devices_category_title">
+
+        <Preference
+            android:key="pref_remote_add_device"
+            android:persistent="false"
+            android:title="@string/remote_add_device_title"
+            android:summary="@string/remote_add_device_summary" />
+
+        <Preference
+            android:key="pref_remote_devices"
+            android:persistent="false"
+            android:title="@string/pair_manage_pref_title"
+            android:summary="@string/pair_manage_pref_summary" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

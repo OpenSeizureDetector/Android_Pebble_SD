@@ -2,13 +2,16 @@ package uk.org.openseizuredetector.motd;
 
 import static org.junit.Assert.*;
 
-import com.sun.net.httpserver.HttpServer;
+import okhttp3.mockwebserver.Dispatcher;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
+import okio.Buffer;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,7 +20,7 @@ import java.util.Map;
 
 /** Exercises fetch + fallback + signature handling against a throw-away local HTTP server. */
 public class MotdUpdaterTest {
-    private HttpServer mServer;
+    private MockWebServer mServer;
     private final Map<String, byte[]> mFiles = new HashMap<>();
     private final List<String> mRequested = new ArrayList<>();
     private String mBase;
@@ -31,26 +34,26 @@ public class MotdUpdaterTest {
 
     @Before
     public void startServer() throws Exception {
-        mServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        mServer.createContext("/", ex -> {
-            String path = ex.getRequestURI().getPath();
-            synchronized (mRequested) { mRequested.add(path); }
-            byte[] body = mFiles.get(path);
-            if (body == null) {
-                ex.sendResponseHeaders(404, -1);
-            } else {
-                ex.sendResponseHeaders(200, body.length);
-                ex.getResponseBody().write(body);
+        mServer = new MockWebServer();
+        mServer.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                String path = request.getPath();
+                synchronized (mRequested) { mRequested.add(path); }
+                byte[] body = mFiles.get(path);
+                if (body == null) {
+                    return new MockResponse().setResponseCode(404);
+                }
+                return new MockResponse().setResponseCode(200).setBody(new Buffer().write(body));
             }
-            ex.close();
         });
         mServer.start();
-        mBase = "http://127.0.0.1:" + mServer.getAddress().getPort() + "/motd/";
+        mBase = mServer.url("/motd/").toString();
     }
 
     @After
-    public void stopServer() {
-        mServer.stop(0);
+    public void stopServer() throws Exception {
+        mServer.shutdown();
     }
 
     private MotdUpdater updater(String keyB64) {

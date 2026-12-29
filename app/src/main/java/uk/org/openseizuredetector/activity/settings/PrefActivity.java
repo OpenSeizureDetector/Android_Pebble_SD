@@ -24,6 +24,8 @@
 */
 
 package uk.org.openseizuredetector.activity.settings;
+
+import uk.org.openseizuredetector.SmsText;
 import uk.org.openseizuredetector.R;
 
 import uk.org.openseizuredetector.alg.MlModelManager;
@@ -31,7 +33,11 @@ import uk.org.openseizuredetector.alg.MlAutoConfigurator;
 import uk.org.openseizuredetector.utils.OsdUtil;
 import uk.org.openseizuredetector.utils.SettingsUtil;
 import uk.org.openseizuredetector.utils.PreferenceUtils;
+
 import androidx.appcompat.app.AlertDialog;
+import java.text.DateFormat;
+import java.util.Date;
+
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -39,18 +45,25 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.os.Handler;
 import android.os.Looper;
+
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.fragment.app.Fragment;
 import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
+
 import uk.org.openseizuredetector.activity.main.AdvancedSections;
 import uk.org.openseizuredetector.activity.main.SectionOrderDialog;
+
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceManager;
+
 import uk.org.openseizuredetector.data.logging.Log;
+
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
@@ -81,9 +94,15 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
+import uk.org.openseizuredetector.activity.main.PinEntryDialog;
 import uk.org.openseizuredetector.activity.startup.StartupActivity;
+import uk.org.openseizuredetector.pairing.AddRemoteDeviceDialog;
+import uk.org.openseizuredetector.pairing.PairedDevicesDialog;
+import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
+
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
@@ -122,19 +141,26 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         String title;
         int summaryRes;
         String algorithmKey; // Key to check if this header should be visible
-        HeaderItem(String fragmentClass, String title, int summaryRes, String algorithmKey) {
+        int xmlRes;          // Preferences XML shown by XmlPrefsFragment (0 if fragmentClass is used)
+
+        HeaderItem(String fragmentClass, String title, int summaryRes, String algorithmKey, int xmlRes) {
             this.fragmentClass = fragmentClass;
             this.title = title;
             this.summaryRes = summaryRes;
             this.algorithmKey = algorithmKey;
+            this.xmlRes = xmlRes;
         }
+    }
+
+    private interface PageFactory {
+        Fragment create();
     }
 
     /**
      * Centralised method to initialise all default preference values from XML files.
      * This should be called once during app startup (e.g., in StartupActivity).
      *
-     * @param context The application context
+     * @param context   The application context
      * @param readAgain Whether to force-read the defaults even if they have been read before.
      */
     public static void initialiseDefaultValues(Context context, boolean readAgain) {
@@ -144,6 +170,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Log.i(TAG, "PrefActivity onCreate");
 
         mHandler = new Handler(Looper.getMainLooper());
         mContext = getApplicationContext();
@@ -177,7 +204,8 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 HeaderItem hi = mHeaders.get(position);
-                showPreferenceFragment(hi.fragmentClass);
+                Log.i(TAG, "Header clicked: " + hi.title + " (" + hi.fragmentClass + ")");
+                openPreferenceFragment(hi.fragmentClass, hi.xmlRes);
             }
         });
 
@@ -185,7 +213,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         String fragmentToShow = getIntent().getStringExtra("fragment");
         if (fragmentToShow != null) {
-            showPreferenceFragment(fragmentToShow);
+            openPreferenceFragment(fragmentToShow, 0);
         }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -242,12 +270,13 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             android.content.res.XmlResourceParser xrp = getResources().getXml(R.xml.preference_headers);
             int eventType = xrp.getEventType();
             final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
+            final String APP_NS = "http://schemas.android.com/apk/res-auto";
             while (eventType != android.content.res.XmlResourceParser.END_DOCUMENT) {
                 if (eventType == android.content.res.XmlResourceParser.START_TAG) {
                     String name = xrp.getName();
                     if ("header".equals(name)) {
                         String fragment = xrp.getAttributeValue(ANDROID_NS, "fragment");
-                        
+
                         int titleRes = xrp.getAttributeResourceValue(ANDROID_NS, "title", 0);
                         String title;
                         if (titleRes != 0) {
@@ -255,11 +284,12 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         } else {
                             title = xrp.getAttributeValue(ANDROID_NS, "title");
                         }
-                        
+
                         int summaryRes = xrp.getAttributeResourceValue(ANDROID_NS, "summary", 0);
                         String algKey = xrp.getAttributeValue(null, "algorithmKey");
-                        
-                        mAllHeaders.add(new HeaderItem(fragment, title, summaryRes, algKey));
+                        int xmlRes = xrp.getAttributeResourceValue(APP_NS, "osd_pref_xml", 0);
+
+                        mAllHeaders.add(new HeaderItem(fragment, title, summaryRes, algKey, xmlRes));
                     }
                 }
                 eventType = xrp.next();
@@ -270,29 +300,33 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         }
     }
 
-    private void showPreferenceFragment(String fragmentClassName) {
+    private void openPreferenceFragment(String fragmentClassName, int xmlRes) {
         try {
-            Class<?> cls = Class.forName(fragmentClassName);
-            androidx.fragment.app.Fragment frag = (androidx.fragment.app.Fragment) cls.getDeclaredConstructor().newInstance();
-
-            ListView headerList = findViewById(R.id.pref_header_list);
-            FrameLayout detailContainer = findViewById(R.id.pref_fragment_container);
-
-            if (headerList != null) {
-                headerList.setVisibility(View.GONE);
-            }
-            if (detailContainer != null) {
-                detailContainer.setVisibility(View.VISIBLE);
-            }
-
-            getSupportFragmentManager()
-                    .beginTransaction()
-                    .replace(R.id.pref_fragment_container, frag)
-                    .addToBackStack(null)
-                    .commit();
+            Fragment frag = xmlRes != 0
+                    ? XmlPrefsFragment.newInstance(xmlRes)
+                    : (Fragment) Class.forName(fragmentClassName).getDeclaredConstructor().newInstance();
+            showPreferenceFragment(frag);
         } catch (Exception e) {
-            Log.e(TAG, "showPreferenceFragment() - failed to instantiate fragment " + fragmentClassName + ": " + e.toString());
+            Log.e(TAG, "openPreferenceFragment() - failed to instantiate fragment " + fragmentClassName + ": " + e.toString());
         }
+    }
+
+    private void showPreferenceFragment(Fragment frag) {
+        ListView headerList = findViewById(R.id.pref_header_list);
+        FrameLayout detailContainer = findViewById(R.id.pref_fragment_container);
+
+        if (headerList != null) {
+            headerList.setVisibility(View.GONE);
+        }
+        if (detailContainer != null) {
+            detailContainer.setVisibility(View.VISIBLE);
+        }
+
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.pref_fragment_container, frag)
+                .addToBackStack(null)
+                .commit();
     }
 
     private void updateHeaders() {
@@ -309,19 +343,13 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
             if (basicMode) {
                 // In basic mode, hide advanced settings
-                if (
-                    fragmentName.contains("LoggingPrefsFragment") ||
-                    fragmentName.contains("PebbleDatasourcePrefsFragment")) {
+                if (h.xmlRes == R.xml.logging_prefs || h.xmlRes == R.xml.pebble_datasource_prefs) {
                     Log.d(TAG, "updateHeaders(): Skipping " + fragmentName + " in basic mode");
                     continue;
                 }
             }
 
-            if (fragmentName.contains("PebbleDatasourcePrefsFragment") && !"Pebble".equals(currentDatasource)) {
-                continue;
-            }
-            if (fragmentName.contains("NetworkDatasourcePrefsFragment") && !"Network".equals(currentDatasource)) {
-                Log.d(TAG, "updateHeaders(): Skipping NetworkDatasourcePrefsFragment");
+            if (h.xmlRes == R.xml.pebble_datasource_prefs && !"Pebble".equals(currentDatasource)) {
                 continue;
             }
 
@@ -329,6 +357,12 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             // (algorithms run on remote device, not locally) - Issue #255
             if (fragmentName.contains("AlgorithmSelectionPrefsFragment") && "Network".equals(currentDatasource)) {
                 Log.d(TAG, "updateHeaders(): Skipping AlgorithmSelectionPrefsFragment for Network datasource");
+                continue;
+            }
+
+            // The web server is not run when using the Network datasource, so remote access settings do not apply
+            if (fragmentName.contains("RemoteAccessPrefsFragment") && "Network".equals(currentDatasource)) {
+                Log.d(TAG, "updateHeaders(): Skipping RemoteAccessPrefsFragment for Network datasource");
                 continue;
             }
 
@@ -377,19 +411,19 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         Log.i(TAG, "onSharedPreferenceChanged(): SharedPreference " + s + " Changed.");
 
         if (s.equals("darkMode")) {
-            Log.i(TAG," onSharedPreferenceChanged(): darkMode changed, applying theme.");
+            Log.i(TAG, " onSharedPreferenceChanged(): darkMode changed, applying theme.");
             OsdUtil.applyTheme(this);
         }
 
         if (s.equals("DataSource") || s.equals("pref_advanced_mode")) {
-            Log.i(TAG," onSharedPreferenceChanged(): DataSource or pref_advanced_mode changed, updating headers.");
+            Log.i(TAG, " onSharedPreferenceChanged(): DataSource or pref_advanced_mode changed, updating headers.");
             updateHeaders();
         }
 
         // Preferences that require UI restart (going through StartupActivity)
         // These affect whether onboarding should be shown or permissions requested
         if (s.equals("first_run_complete") || s.equals("SMSAlarm") || s.equals("DataSource") || s.equals("BLE_Device_Addr")) {
-            Log.i(TAG," onSharedPreferenceChanged(): " + s + " changed, marking UI restart needed.");
+            Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, marking UI restart needed.");
             mUiRestartNeeded = true;
             return;
         }
@@ -402,8 +436,14 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         // We need this because the shutdown reason and time are updated by the server when it shuts down, and we don't want to trigger a restart just because those values changed.
         // Part of fix for Issue #340.
+        // The web server reads these on each request, so changing them needs no restart.
+        if (s.equals("RequireAuthentication")) {
+            Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, no server restart needed.");
+            return;
+        }
+
         if (s.equals("SdServer_ShutdownReason") || s.equals("SdServer_ShutdownTime")) {
-            Log.i(TAG," onSharedPreferenceChanged(): " + s + " changed, NOT marking preference as changed to avoid unnecessary restarts.");
+            Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, NOT marking preference as changed to avoid unnecessary restarts.");
             mPrefChanged = false;
             return;
         }
@@ -411,11 +451,11 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         // These only change how the main display looks; the server does not need to restart.
         if (s.equals(AdvancedSections.PREF_ORDER) || s.equals(AdvancedSections.PREF_GRAPH_10MIN)) {
-            Log.i(TAG," onSharedPreferenceChanged(): " + s + " changed, no server restart needed.");
+            Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, no server restart needed.");
             return;
         }
 
-        Log.i(TAG," onSharedPreferenceChanged(): " + s + " changed, marking preference changed.");
+        Log.i(TAG, " onSharedPreferenceChanged(): " + s + " changed, marking preference changed.");
         mPrefChanged = true;
     }
 
@@ -650,6 +690,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     }
                 });
             }
+
         }
 
         private void setAdvancedOptionsVisible(boolean visible) {
@@ -661,6 +702,55 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 if (p != null) {
                     p.setVisible(visible);
                 }
+            }
+        }
+    }
+
+    public static class RemoteAccessPrefsFragment extends PreferenceFragmentCompat {
+        @Override
+        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+            setPreferencesFromResource(R.xml.remote_access_prefs, rootKey);
+
+            // Pairing only matters while authentication is required, so hide the pairing items
+            // when it is off.
+            final PreferenceCategory devices = findPreference("pref_remote_devices_category");
+            final TwoStatePreference require = findPreference("RequireAuthentication");
+            if (devices != null && require != null) {
+                devices.setVisible(require.isChecked());
+                require.setOnPreferenceChangeListener((pref, newValue) -> {
+                    if (Boolean.TRUE.equals(newValue)) {
+                        devices.setVisible(true);
+                        return true;
+                    }
+                    // Turning authentication off lets any device on the network connect without
+                    // pairing, so ask first.
+                    new AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.require_authentication_off_title)
+                            .setMessage(R.string.require_authentication_off_message)
+                            .setPositiveButton(R.string.require_authentication_off_ok, (d, w) -> {
+                                require.setChecked(false);
+                                devices.setVisible(false);
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                    return false;   // only changed once the user has confirmed
+                });
+            }
+
+            Preference add = findPreference("pref_remote_add_device");
+            if (add != null) {
+                add.setOnPreferenceClickListener(pref -> {
+                    AddRemoteDeviceDialog.show(requireContext());
+                    return true;
+                });
+            }
+
+            Preference paired = findPreference("pref_remote_devices");
+            if (paired != null) {
+                paired.setOnPreferenceClickListener(pref -> {
+                    PairedDevicesDialog.show(requireContext());
+                    return true;
+                });
             }
         }
     }
@@ -712,7 +802,8 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         return PreferenceManager.getDefaultSharedPreferences(getContext()).getString("DataSource", "SET_FROM_XML");
                     });
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
 
             updateNetworkPreferences();
             // Ensure EditTextPreference summaries show the current value immediately and update automatically
@@ -733,18 +824,22 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     });
                 }
 
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                Log.e(TAG, "onCreatePreferences(): error setting summary providers for EditTextPreferences", ignored);
+            }
         }
 
         @Override
         public void onResume() {
             super.onResume();
+            Log.i(TAG, "DatasourcePrefsFragment onResume");
             PreferenceManager.getDefaultSharedPreferences(getContext()).registerOnSharedPreferenceChangeListener(this);
         }
 
         @Override
         public void onPause() {
             super.onPause();
+            Log.i(TAG, "DatasourcePrefsFragment onPause");
             PreferenceManager.getDefaultSharedPreferences(getContext()).unregisterOnSharedPreferenceChangeListener(this);
         }
 
@@ -758,6 +853,65 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     ((PrefActivity) getActivity()).notifyUiRestartNeeded();
                 }
             }
+        }
+
+        private void setupNetworkPreferenceListeners() {
+            EditTextPreference serverIpPref = findPreference("ServerIP");
+            if (serverIpPref != null) {
+                serverIpPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    String newIp = newValue.toString();
+                    Log.d(TAG, "ServerIP changed, checking connection to: " + newIp);
+                    new Thread(() -> {
+                        try {
+                            java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(
+                                    "http://" + newIp + ":8080/data").openConnection();
+                            connection.setConnectTimeout(5000);
+                            connection.setReadTimeout(5000);
+                            connection.setRequestMethod("GET");
+                            int responseCode = connection.getResponseCode();
+                            connection.disconnect();
+
+                            if (responseCode != 200) {
+                                requireActivity().runOnUiThread(() ->
+                                        Toast.makeText(requireContext(), "Could not reach server (Response: " + responseCode + ")", Toast.LENGTH_SHORT).show());
+                            }
+                        } catch (Exception e) {
+                            requireActivity().runOnUiThread(() ->
+                                    Toast.makeText(requireContext(), "Could not reach server", Toast.LENGTH_SHORT).show());
+                        }
+                    }).start();
+                    return true;
+                });
+            }
+
+            Preference authPref = findPreference("Authenticate");
+            if (authPref != null) {
+                authPref.setOnPreferenceClickListener(pref -> {
+                    String serverIp = serverIpPref != null ? serverIpPref.getText() : null;
+                    Log.i(TAG, "Authenticate button clicked, serverIp: " + serverIp);
+                    showNetworkPinEntryDialog(serverIp);
+                    return true;
+                });
+            } else {
+                Log.e(TAG, "Authenticate preference not found");
+            }
+        }
+
+        private void showNetworkPinEntryDialog(String serverIp) {
+            PinEntryDialog dialog = PinEntryDialog.newInstance(serverIp, new PinEntryDialog.PinEntryListener() {
+                @Override
+                public void onPinEntrySuccess(String token) {
+                    Log.i(TAG, "PIN entry successful - token obtained");
+                    Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
+                }
+
+                @Override
+                public void onPinEntryCancelled() {
+                    Log.i(TAG, "PIN entry cancelled by user");
+                    Toast.makeText(requireContext(), "Authentication cancelled", Toast.LENGTH_SHORT).show();
+                }
+            });
+            dialog.show(getChildFragmentManager(), "PinEntryDialog");
         }
 
         private PreferenceCategory mNetCategory;
@@ -797,7 +951,8 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 mNetCategory.addPreference(p);
             }
 
-            // Summary providers must be attached to the newly inflated preferences each time they are shown
+            setupNetworkPreferenceListeners();
+
             EditTextPreference serverIpPref = findPreference("ServerIP");
             if (serverIpPref != null) {
                 serverIpPref.setSummaryProvider(preference -> {
@@ -859,28 +1014,30 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
     public static class AlarmPrefsFragment extends PreferenceFragmentCompat
             implements SharedPreferences.OnSharedPreferenceChangeListener {
+        private static final String TAG = "AlarmPrefsFragment";
 
         // Keys for the three file-picker preferences
+
         private static final String KEY_WARNING_URI = "Mp3WarningUri";
-        private static final String KEY_ALARM_URI   = "Mp3AlarmUri";
-        private static final String KEY_FAULT_URI   = "Mp3FaultUri";
-        private static final String KEY_USE_MP3     = "UseMp3Alarm";
+        private static final String KEY_ALARM_URI = "Mp3AlarmUri";
+        private static final String KEY_FAULT_URI = "Mp3FaultUri";
+        private static final String KEY_USE_MP3 = "UseMp3Alarm";
 
         // Keys for the two dependent checkboxes added by #333
-        private static final String KEY_AUDIBLE_ALARM          = "AudibleAlarm";
-        private static final String KEY_USE_MAX_VOLUME         = "UseMaxVolumeForAlerts";
-        private static final String KEY_AUDIBLE_WARNING        = "AudibleWarning";
+        private static final String KEY_AUDIBLE_ALARM = "AudibleAlarm";
+        private static final String KEY_USE_MAX_VOLUME = "UseMaxVolumeForAlerts";
+        private static final String KEY_AUDIBLE_WARNING = "AudibleWarning";
         private static final String KEY_WARNING_OVERRIDE_SILENT = "WarningOverrideSilentMode";
 
         // "Vibrate on ...?" checkboxes - each shown only while its Audible* parent is checked
         private static final String KEY_AUDIBLE_FAULT_WARNING = "AudibleFaultWarning";
-        private static final String KEY_VIBRATE_ON_ALARM      = "VibrateOnAlarm";
-        private static final String KEY_VIBRATE_ON_WARNING    = "VibrateOnWarning";
-        private static final String KEY_VIBRATE_ON_FAULT      = "VibrateOnFault";
+        private static final String KEY_VIBRATE_ON_ALARM = "VibrateOnAlarm";
+        private static final String KEY_VIBRATE_ON_WARNING = "VibrateOnWarning";
+        private static final String KEY_VIBRATE_ON_FAULT = "VibrateOnFault";
 
         // #295 - SMS settings category - hidden when the Network data source is selected
         private static final String KEY_SMS_CATEGORY = "SMSCategory";
-        private static final String KEY_DATA_SOURCE  = "DataSource";
+        private static final String KEY_DATA_SOURCE = "DataSource";
 
         // "Show Raise Alarm Button" checkbox - hidden in Network mode (value is kept)
         private static final String KEY_SHOW_RAISE_ALARM_BUTTON = "ShowRaiseAlarmButton";
@@ -918,9 +1075,34 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             super.onCreate(savedInstanceState);
         }
 
+        /** Stops the user typing more than fits into one SMS with the time appended. */
+        private void limitToOneSms(String key) {
+            EditTextPreference pref = findPreference(key);
+            if (pref == null) return;
+            pref.setOnBindEditTextListener(editText -> editText.setFilters(new InputFilter[]{
+                    (source, start, end, dest, dstart, dend) -> {
+                        if (start == end) return null;  // always allow deleting
+                        for (int i = end; i >= start; i--) {
+                            // don't split surrogate pairs (e.g. emoji)
+                            if (i > start && i < end
+                                    && Character.isHighSurrogate(source.charAt(i - 1))) continue;
+                            String result = dest.subSequence(0, dstart).toString()
+                                    + source.subSequence(start, i)
+                                    + dest.subSequence(dend, dest.length());
+                            if (SmsText.fitsAlarm(result)) {
+                                return i == end ? null : source.subSequence(start, i);
+                            }
+                        }
+                        return "";
+                    }
+            }));
+        }
+
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.alarm_prefs, rootKey);
+            limitToOneSms("SMSMsg");
+            limitToOneSms("SMSFalseAlarmMsg");
             refreshSoundPickerVisibility();
             refreshSoundSummaries();
             refreshAudibleAlarmSubPrefVisibility();
@@ -932,13 +1114,14 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             // Wire click listeners for the three file-picker prefs
             // #246: Warning picker disabled - see onAttach() for details.
             // wirePickerPref(KEY_WARNING_URI, mPickerWarning);
-            wirePickerPref(KEY_ALARM_URI,   mPickerAlarm);
-            wirePickerPref(KEY_FAULT_URI,   mPickerFault);
+            wirePickerPref(KEY_ALARM_URI, mPickerAlarm);
+            wirePickerPref(KEY_FAULT_URI, mPickerFault);
         }
 
         @Override
         public void onResume() {
             super.onResume();
+            Log.i(TAG, "AlarmPrefsFragment onResume");
             PreferenceManager.getDefaultSharedPreferences(requireContext())
                     .registerOnSharedPreferenceChangeListener(this);
         }
@@ -946,6 +1129,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         @Override
         public void onPause() {
             super.onPause();
+            Log.i(TAG, "AlarmPrefsFragment onPause");
             PreferenceManager.getDefaultSharedPreferences(requireContext())
                     .unregisterOnSharedPreferenceChangeListener(this);
         }
@@ -984,7 +1168,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         // -----------------------------------------------------------------------------------------
         // Helpers
 
-        /** Show/hide "Use Max Volume for Alerts?" and "Vibrate on Alarm?" based on the AudibleAlarm checkbox. */
+        /**
+         * Show/hide "Use Max Volume for Alerts?" and "Vibrate on Alarm?" based on the AudibleAlarm checkbox.
+         */
         private void refreshAudibleAlarmSubPrefVisibility() {
             SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(requireContext());
@@ -993,7 +1179,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             setPrefVisible(KEY_VIBRATE_ON_ALARM, audibleAlarm);
         }
 
-        /** Show/hide "Override Silent Mode for all Warnings?" and "Vibrate on Warning?" based on the AudibleWarning checkbox. */
+        /**
+         * Show/hide "Override Silent Mode for all Warnings?" and "Vibrate on Warning?" based on the AudibleWarning checkbox.
+         */
         private void refreshAudibleWarningSubPrefVisibility() {
             SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(requireContext());
@@ -1002,7 +1190,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             setPrefVisible(KEY_VIBRATE_ON_WARNING, audibleWarning);
         }
 
-        /** Show/hide "Vibrate on System Fault?" based on the AudibleFaultWarning checkbox. */
+        /**
+         * Show/hide "Vibrate on System Fault?" based on the AudibleFaultWarning checkbox.
+         */
         private void refreshAudibleFaultSubPrefVisibility() {
             SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(requireContext());
@@ -1010,7 +1200,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             setPrefVisible(KEY_VIBRATE_ON_FAULT, audibleFault);
         }
 
-        /** Show/hide "Mute Alarms Period" button based on the show Mute Alarms button checkbox. */
+        /**
+         * Show/hide "Mute Alarms Period" button based on the show Mute Alarms button checkbox.
+         */
         private void refreshCancelAudiblePeriodVisibility() {
             SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(requireContext());
@@ -1044,15 +1236,17 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             setPrefVisible(KEY_SHOW_RAISE_ALARM_BUTTON, !"Network".equals(dataSource));
         }
 
-        /** Show/hide the three sound-file pickers based on the UseMp3Alarm checkbox. */
+        /**
+         * Show/hide the three sound-file pickers based on the UseMp3Alarm checkbox.
+         */
         private void refreshSoundPickerVisibility() {
             SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(requireContext());
             boolean useMp3 = prefs.getBoolean(KEY_USE_MP3, false);
             // #246: Warning picker disabled - see onAttach() for details.
             // setPrefVisible(KEY_WARNING_URI, useMp3);
-            setPrefVisible(KEY_ALARM_URI,   useMp3);
-            setPrefVisible(KEY_FAULT_URI,   useMp3);
+            setPrefVisible(KEY_ALARM_URI, useMp3);
+            setPrefVisible(KEY_FAULT_URI, useMp3);
         }
 
         private void setPrefVisible(String key, boolean visible) {
@@ -1060,7 +1254,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             if (p != null) p.setVisible(visible);
         }
 
-        /** Update each picker's summary to show the selected filename (or default text). */
+        /**
+         * Update each picker's summary to show the selected filename (or default text).
+         */
         private void refreshSoundSummaries() {
             // #246: Warning picker disabled - see onAttach() for details.
             // refreshOneSummary(KEY_WARNING_URI,
@@ -1100,8 +1296,8 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         /**
          * Wire a Preference so a click either:
-         *  - launches the file picker (if no URI set yet), or
-         *  - shows a dialog offering "Change file" or "Use bundled sound" (if a URI is already set).
+         * - launches the file picker (if no URI set yet), or
+         * - shows a dialog offering "Change file" or "Use bundled sound" (if a URI is already set).
          */
         private void wirePickerPref(String key,
                                     ActivityResultLauncher<Intent> launcher) {
@@ -1145,13 +1341,18 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         }
 
         private String getDefaultSummary(String key) {
-            if (KEY_WARNING_URI.equals(key)) return getString(R.string.mp3_warning_sound_summary_default);
-            if (KEY_ALARM_URI.equals(key))   return getString(R.string.mp3_alarm_sound_summary_default);
-            if (KEY_FAULT_URI.equals(key))   return getString(R.string.mp3_fault_sound_summary_default);
+            if (KEY_WARNING_URI.equals(key))
+                return getString(R.string.mp3_warning_sound_summary_default);
+            if (KEY_ALARM_URI.equals(key))
+                return getString(R.string.mp3_alarm_sound_summary_default);
+            if (KEY_FAULT_URI.equals(key))
+                return getString(R.string.mp3_fault_sound_summary_default);
             return "";
         }
 
-        /** Clears a stored URI and releases the persistent permission. */
+        /**
+         * Clears a stored URI and releases the persistent permission.
+         */
         private void clearUri(String key, String defaultSummary) {
             SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(requireContext());
@@ -1168,7 +1369,9 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             if (p != null) p.setSummary(defaultSummary);
         }
 
-        /** Called by the ActivityResultLauncher when the user picks (or dismisses) a file. */
+        /**
+         * Called by the ActivityResultLauncher when the user picks (or dismisses) a file.
+         */
         private void handlePickerResult(androidx.activity.result.ActivityResult result,
                                         String prefKey) {
             if (result.getResultCode() != android.app.Activity.RESULT_OK
@@ -1181,7 +1384,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 requireContext().getContentResolver().takePersistableUriPermission(
                         uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception e) {
-                Log.w("AlarmPrefsFragment",
+                Log.w(TAG,
                         "Could not take persistable URI permission: " + e.getMessage());
             }
 
@@ -1200,13 +1403,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         }
     }
 
-    public static class LoggingPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.logging_prefs, rootKey);
-        }
-    }
-
     public static class AlgorithmSelectionPrefsFragment extends PreferenceFragmentCompat implements SharedPreferences.OnSharedPreferenceChangeListener {
         private PreferenceCategory mSettingsCategory;
         private boolean mBasicMode;
@@ -1215,7 +1411,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.sd_prefs_main, rootKey);
-            
+
             SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
             mBasicMode = !PreferenceUtils.getBooleanFromXml(prefs, "pref_advanced_mode");
             refreshSettingsCategory();
@@ -1263,11 +1459,11 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         }
                         if (!anyCompatible) {
                             new AlertDialog.Builder(getContext())
-                                .setTitle(R.string.cpu_incompatibility)
-                                .setMessage("None of your installed ML models are compatible with this device's CPU. " +
-                                           "You may need to download a 'generic' version of the model if available.")
-                                .setPositiveButton("OK", null)
-                                .show();
+                                    .setTitle(R.string.cpu_incompatibility)
+                                    .setMessage("None of your installed ML models are compatible with this device's CPU. " +
+                                            "You may need to download a 'generic' version of the model if available.")
+                                    .setPositiveButton("OK", null)
+                                    .show();
                         }
                     } else {
                         Log.i(TAG,"No ML Models Installed - Installing recommended model");
@@ -1305,39 +1501,46 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         private void updateDynamicSettings() {
             if (mSettingsCategory == null) return;
             mSettingsCategory.removeAll();
-            
+
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(getContext());
-            
-            addSettingLink("Algorithm Voting", "Configure how multiple algorithms work together", VotingPrefsFragment.class.getName());
+
+            addSettingLink("Algorithm Voting", "Configure how multiple algorithms work together", R.xml.sd_prefs_voting);
 
             if (PreferenceUtils.getBooleanFromXml(sp, "OsdAlarmActive")) {
-                 addSettingLink("OSD Algorithm Settings", "Core vibration detection parameters", OsdAlgPrefsFragment.class.getName());
-             }
+                addSettingLink("OSD Algorithm Settings", "Core vibration detection parameters", R.xml.sd_prefs_osd);
+            }
             if (PreferenceUtils.getBooleanFromXml(sp, "FlapAlarmActive")) {
-                 addSettingLink("Flap Alarm Settings", "Experimental arm flapping detection", FlapAlgPrefsFragment.class.getName());
-             }
+                addSettingLink("Flap Alarm Settings", "Experimental arm flapping detection", R.xml.sd_prefs_flap);
+            }
             if (PreferenceUtils.getBooleanFromXml(sp, "CnnAlarmActive")) {
-                 addSettingLink("Machine Learning Settings", "Manage models and sensitivity", MlAlgPrefsFragment.class.getName());
-             }
+                addSettingLink("Machine Learning Settings", "Manage models and sensitivity", () -> new MlAlgPrefsFragment());
+            }
             if (PreferenceUtils.getBooleanFromXml(sp, "HRAlarmActive")) {
-                 addSettingLink("Heart Rate Settings", "Threshold and adaptive alarms", HrAlgPrefsFragment.class.getName());
-             }
+                addSettingLink("Heart Rate Settings", "Threshold and adaptive alarms", R.xml.sd_prefs_hr);
+            }
             if (PreferenceUtils.getBooleanFromXml(sp, "O2SatAlarmActive")) {
-                 addSettingLink("O2 Saturation Settings", "Oxygen saturation alarm levels", O2SatPrefsFragment.class.getName());
-             }
+                addSettingLink("O2 Saturation Settings", "Oxygen saturation alarm levels", R.xml.sd_prefs_o2);
+            }
             if (PreferenceUtils.getBooleanFromXml(sp, "FallActive")) {
-                 addSettingLink("Fall Detection Settings", "Fall detection sensitivity", FallAlgPrefsFragment.class.getName());
-             }
+                addSettingLink("Fall Detection Settings", "Fall detection sensitivity", R.xml.sd_prefs_fall);
+            }
             if (PreferenceUtils.getBooleanFromXml(sp, "FidgetDetectorEnabled")) {
-                 addSettingLink("Fidget Settings", "Configure fidget detector parameters", FidgetAlgPrefsFragment.class.getName());
-             }
+                addSettingLink("Fidget Settings", "Configure fidget detector parameters", R.xml.sd_prefs_fidget);
+            }
         }
 
-        private void addSettingLink(String title, String summary, String fragmentClass) {
+        private void addSettingLink(String title, String summary, int xmlRes) {
+            addSettingLink(title, summary, () -> XmlPrefsFragment.newInstance(xmlRes));
+        }
+
+        private void addSettingLink(String title, String summary, PageFactory factory) {
             Preference pref = new Preference(getPreferenceManager().getContext());
             pref.setTitle(title);
             pref.setSummary(summary);
-            pref.setFragment(fragmentClass);
+            pref.setOnPreferenceClickListener(p -> {
+                ((PrefActivity) requireActivity()).showPreferenceFragment(factory.create());
+                return true;
+            });
             mSettingsCategory.addPreference(pref);
         }
 
@@ -1388,31 +1591,10 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         }
     }
 
-    public static class VotingPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_voting, rootKey);
-        }
-    }
-
-    public static class OsdAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_osd, rootKey);
-        }
-    }
-
-    public static class FlapAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_flap, rootKey);
-        }
-    }
-
     public static class MlAlgPrefsFragment extends PreferenceFragmentCompat {
-         private MlModelManager mMm;
-         private OsdUtil mOsdUtil;
-         private AlertDialog mProgressDialog;
+        private MlModelManager mMm;
+        private OsdUtil mOsdUtil;
+        private AlertDialog mProgressDialog;
 
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
@@ -1436,7 +1618,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     return true;
                 });
             }
-            
+
             refreshInstalledModelsList();
         }
 
@@ -1481,10 +1663,10 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         private void refreshInstalledModelsList() {
             PreferenceCategory category = findPreference("installed_models_category");
             if (category == null) return;
-            
+
             category.removeAll();
             JSONArray installed = mMm.getInstalledModels();
-            
+
             if (installed.length() == 0) {
                 Preference empty = new Preference(getContext());
                 empty.setTitle("No models installed");
@@ -1498,7 +1680,8 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     JSONObject m = installed.getJSONObject(i);
                     String label = "ML" + (i + 1);
                     category.addPreference(new MlModelPreference(getContext(), m, label, mMm, this::refreshInstalledModelsList));
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
         }
 
@@ -1510,10 +1693,10 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 messageView.setText(message);
             }
             mProgressDialog = new MaterialAlertDialogBuilder(getContext())
-                .setTitle(title)
-                .setView(content)
-                .setCancelable(false)
-                .show();
+                    .setTitle(title)
+                    .setView(content)
+                    .setCancelable(false)
+                    .show();
         }
 
         private void dismissProgressDialog() {
@@ -1526,10 +1709,10 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
         private void showAvailableModelsDialog() {
             if (!mOsdUtil.isNetworkConnected()) {
                 new AlertDialog.Builder(getContext())
-                    .setTitle(R.string.no_connection)
-                    .setMessage(R.string.you_must_be_connected_to_the_internet_to_browse_and_download_ml_models)
-                    .setPositiveButton("OK", null)
-                    .show();
+                        .setTitle(R.string.no_connection)
+                        .setMessage(R.string.you_must_be_connected_to_the_internet_to_browse_and_download_ml_models)
+                        .setPositiveButton("OK", null)
+                        .show();
                 return;
             }
 
@@ -1538,13 +1721,13 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 dismissProgressDialog();
                 if (arr == null) {
                     new AlertDialog.Builder(getContext())
-                        .setTitle("Connection Error")
-                        .setMessage(R.string.failed_to_fetch_the_list_of_available_models_from_the_server_please_check_your_internet_connection)
-                        .setPositiveButton("OK", null)
-                        .show();
+                            .setTitle("Connection Error")
+                            .setMessage(R.string.failed_to_fetch_the_list_of_available_models_from_the_server_please_check_your_internet_connection)
+                            .setPositiveButton("OK", null)
+                            .show();
                     return;
                 }
-                
+
                 List<String> names = new ArrayList<>();
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject obj = arr.optJSONObject(i);
@@ -1556,41 +1739,41 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                 }
 
                 new AlertDialog.Builder(getContext())
-                    .setTitle(R.string.select_model_to_download)
-                    .setAdapter(new ArrayAdapter<String>(getContext(), android.R.layout.simple_list_item_2, android.R.id.text1, names) {
-                        @Override
-                        public View getView(int pos, View convert, ViewGroup parent) {
-                            View v = super.getView(pos, convert, parent);
-                            JSONObject obj = arr.optJSONObject(pos);
-                            ((TextView)v.findViewById(android.R.id.text1)).setText(names.get(pos));
-                            ((TextView)v.findViewById(android.R.id.text2)).setText(obj.optString("description", "No description available."));
+                        .setTitle(R.string.select_model_to_download)
+                        .setAdapter(new ArrayAdapter<String>(getContext(), android.R.layout.simple_list_item_2, android.R.id.text1, names) {
+                            @Override
+                            public View getView(int pos, View convert, ViewGroup parent) {
+                                View v = super.getView(pos, convert, parent);
+                                JSONObject obj = arr.optJSONObject(pos);
+                                ((TextView) v.findViewById(android.R.id.text1)).setText(names.get(pos));
+                                ((TextView) v.findViewById(android.R.id.text2)).setText(obj.optString("description", "No description available."));
 
-                            boolean isCompatible = mMm.isDeviceCompatible(obj);
-                            if (!isCompatible) {
-                                ((TextView)v.findViewById(android.R.id.text1)).setTextColor(0xFFFF0000);
-                            } else {
-                                // Reset to default color if compatible
-                                ((TextView)v.findViewById(android.R.id.text1)).setTextColor(
-                                    MaterialColors.getColor(v, com.google.android.material.R.attr.colorOnSurface)
-                                );
+                                boolean isCompatible = mMm.isDeviceCompatible(obj);
+                                if (!isCompatible) {
+                                    ((TextView) v.findViewById(android.R.id.text1)).setTextColor(0xFFFF0000);
+                                } else {
+                                    // Reset to default color if compatible
+                                    ((TextView) v.findViewById(android.R.id.text1)).setTextColor(
+                                            MaterialColors.getColor(v, com.google.android.material.R.attr.colorOnSurface)
+                                    );
+                                }
+                                return v;
                             }
-                            return v;
-                        }
-                    }, (dialog, which) -> {
-                        JSONObject selected = arr.optJSONObject(which);
-                        if (!mMm.isDeviceCompatible(selected)) {
-                            new AlertDialog.Builder(getContext())
-                                .setTitle(R.string.compatibility_warning)
-                                .setMessage(R.string.this_model_is_marked_as_incompatible_with_your_device_s_cpu_and_will_likely_crash_if_used_download_anyway)
-                                .setPositiveButton("Download", (d, w) -> downloadModel(selected))
-                                .setNegativeButton("Cancel", null)
-                                .show();
-                        } else {
-                            downloadModel(selected);
-                        }
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                        }, (dialog, which) -> {
+                            JSONObject selected = arr.optJSONObject(which);
+                            if (!mMm.isDeviceCompatible(selected)) {
+                                new AlertDialog.Builder(getContext())
+                                        .setTitle(R.string.compatibility_warning)
+                                        .setMessage(R.string.this_model_is_marked_as_incompatible_with_your_device_s_cpu_and_will_likely_crash_if_used_download_anyway)
+                                        .setPositiveButton("Download", (d, w) -> downloadModel(selected))
+                                        .setNegativeButton("Cancel", null)
+                                        .show();
+                            } else {
+                                downloadModel(selected);
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
             });
         }
 
@@ -1605,10 +1788,10 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                         Toast.makeText(getContext(), R.string.model_installed_successfully, Toast.LENGTH_SHORT).show();
                     } else {
                         new AlertDialog.Builder(getContext())
-                            .setTitle("Download Failed")
-                            .setMessage("Failed to download " + modelName + ". Please check your internet connection and try again.")
-                            .setPositiveButton("OK", null)
-                            .show();
+                                .setTitle("Download Failed")
+                                .setMessage("Failed to download " + modelName + ". Please check your internet connection and try again.")
+                                .setPositiveButton("OK", null)
+                                .show();
                     }
                 });
             });
@@ -1648,69 +1831,18 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             title.setText(titleText);
 
             details.setText("Version: " + mModel.optString("version", "?") + " | Size: " + mModel.optString("size", "?"));
-            
+
             delete.setOnClickListener(v -> {
                 new AlertDialog.Builder(getContext())
-                    .setTitle("Delete Model " + mLabel + "?")
-                    .setMessage("Are you sure you want to remove " + mModel.optString("name") + "?")
-                    .setPositiveButton("Delete", (dialog, which) -> {
-                        mMm.deleteModel(mModel.optString("fname"));
-                        mOnDeleted.run();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                        .setTitle("Delete Model " + mLabel + "?")
+                        .setMessage("Are you sure you want to remove " + mModel.optString("name") + "?")
+                        .setPositiveButton("Delete", (dialog, which) -> {
+                            mMm.deleteModel(mModel.optString("fname"));
+                            mOnDeleted.run();
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
             });
-        }
-    }
-
-    public static class HrAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_hr, rootKey);
-        }
-    }
-
-    public static class O2SatPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_o2, rootKey);
-        }
-    }
-
-    public static class FallAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_fall, rootKey);
-        }
-    }
-
-    public static class FidgetAlgPrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.sd_prefs_fidget, rootKey);
-        }
-    }
-
-    public static class PebbleDatasourcePrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.pebble_datasource_prefs, rootKey);
-        }
-    }
-
-    public static class NetworkDatasourcePrefsFragment extends PreferenceFragmentCompat {
-        @Override
-        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-            setPreferencesFromResource(R.xml.network_datasource_prefs, rootKey);
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (mUtil != null) {
-            Log.i(TAG, "onDestroy()");
-            mUtil.writeMemoryLog("PrefActivity.onDestroy");
         }
     }
 }

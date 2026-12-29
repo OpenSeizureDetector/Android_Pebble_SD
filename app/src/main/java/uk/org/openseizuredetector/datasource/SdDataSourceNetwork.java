@@ -12,6 +12,7 @@ import android.os.Looper;
 import uk.org.openseizuredetector.data.logging.Log;
 
 import androidx.preference.PreferenceManager;
+import uk.org.openseizuredetector.pairing.ClientCredentialStore;
 
 import org.json.JSONException;
 
@@ -197,6 +198,16 @@ public class SdDataSourceNetwork extends SdDataSource {
                         }
                     }
                     return sdData;
+                } catch (NotAuthorisedException e) {
+                    // The transmitter only accepts paired phones.  Report this as a fault (so the
+                    // user is alerted) with a message that says what to do about it.
+                    sdData.serverOK = false;
+                    sdData.watchConnected = false;
+                    sdData.watchAppRunning = false;
+                    sdData.alarmState = AlarmState.NETFAULT;
+                    sdData.alarmPhrase = "Warning - Not paired with server (Settings - Data Source - Pair with server)";
+                    Log.e(TAG, "downloadSdData() - " + e.toString());
+                    return sdData;
                 } catch (IOException e) {
                     sdData.serverOK = false;
                     sdData.watchConnected = false;
@@ -275,6 +286,7 @@ public class SdDataSourceNetwork extends SdDataSource {
 
     /**
      * Accept an alarm remotely using a http GET request.
+     * Now includes Bearer token authentication if a token is stored.
      */
     @Override
     public void acceptAlarm() {
@@ -296,37 +308,64 @@ public class SdDataSourceNetwork extends SdDataSource {
     }
 
 
+    /** The server refused the request because this phone is not (or no longer) paired with it. */
+    static class NotAuthorisedException extends IOException {
+        NotAuthorisedException(String message) {
+            super(message);
+        }
+    }
+
     // Given a URL, establishes an HttpUrlConnection and retrieves
     // the web page content as a InputStream, which it returns as
     // a string.
+    // If this phone has been paired with the server (by QR code or PIN), every request is signed
+    // with the device key.  If it has not, requests are sent unsigned, exactly as before.
     private String downloadUrl(String myurl) throws IOException {
-        InputStream is = null;
         // Only retrieve the first 2048 characters of the retrieved
         // web page content.
         int len = 2048;
+        URL url = new URL(myurl);
+        ClientCredentialStore credentials = ClientCredentialStore.getInstance(mContext);
 
-        try {
-            URL url = new URL(myurl);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setReadTimeout(mReadTimeoutPeriod /* milliseconds */);
-            conn.setConnectTimeout(mConnnectTimeoutPeriod /* milliseconds */);
-            conn.setRequestMethod("GET");
-            conn.setDoInput(true);
-            // Starts the query
-            conn.connect();
-            int response = conn.getResponseCode();
-            Log.d(TAG, "downloadUrl(): The response is: " + response);
-            is = conn.getInputStream();
+        // At most two attempts: the second is only made if the server's clock showed that our
+        // own clock is wrong, in which case the first request was signed with a bad timestamp.
+        for (int attempt = 0; ; attempt++) {
+            InputStream is = null;
+            try {
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setReadTimeout(mReadTimeoutPeriod /* milliseconds */);
+                conn.setConnectTimeout(mConnnectTimeoutPeriod /* milliseconds */);
+                conn.setRequestMethod("GET");
+                conn.setDoInput(true);
+                String authorization = credentials.authorizationHeader("GET", url);
+                if (authorization != null) {
+                    conn.setRequestProperty("Authorization", authorization);
+                }
+                // Starts the query
+                conn.connect();
+                int response = conn.getResponseCode();
+                Log.d(TAG, "downloadUrl(): The response is: " + response);
+                boolean clockCorrected = credentials.noteServerTime(
+                        conn.getHeaderField(ClientCredentialStore.HEADER_SERVER_TIME));
+                if (response == HttpURLConnection.HTTP_UNAUTHORIZED
+                        || response == HttpURLConnection.HTTP_FORBIDDEN) {
+                    if (clockCorrected && attempt == 0 && authorization != null) {
+                        Log.i(TAG, "downloadUrl(): clock corrected using server time - retrying");
+                        continue;
+                    }
+                    throw new NotAuthorisedException("Server refused the request (HTTP " + response
+                            + (authorization == null ? ", this phone is not paired" : ", pairing not accepted") + ")");
+                }
+                is = conn.getInputStream();
 
-            // Convert the InputStream into a string
-            String contentAsString = readInputStream(is, len);
-            return contentAsString;
-
-            // Makes sure that the InputStream is closed after the app is
-            // finished using it.
-        } finally {
-            if (is != null) {
-                is.close();
+                // Convert the InputStream into a string
+                return readInputStream(is, len);
+            } finally {
+                // Makes sure that the InputStream is closed after the app is
+                // finished using it.
+                if (is != null) {
+                    is.close();
+                }
             }
         }
     }

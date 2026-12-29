@@ -60,6 +60,14 @@
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/AppTheme">
+
+        <!-- QR code scanner from zxing-android-embedded: it is landscape-only by default.
+             Together with ScanOptions.setOrientationLocked(false) this lets it follow the phone. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="android:screenOrientation" />
+
         <activity
             android:name=".activity.onboarding.OnboardingActivity"
             android:exported="false"
@@ -105,6 +113,10 @@
         <activity android:name=".activity.events.EditEventActivity" />
         <activity android:name=".activity.remote.RemoteDbActivity" />
         <activity android:name=".activity.events.ReportSeizureActivity" />
+        <activity
+            android:name=".activity.main.ConnectActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
 
         <receiver
             android:name=".utils.BootBroadcastReceiver"

@@ -170,6 +170,8 @@ public class SdWebServerConfigTest {
             this.method = method;
             this.uri = uri;
             this.body = body;
+            // These endpoints are used by the host's own app, which is a local request.
+            this.headers.put("remote-addr", "127.0.0.1");
         }
 
         @Override
