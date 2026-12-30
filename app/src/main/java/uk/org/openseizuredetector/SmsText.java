@@ -1,7 +1,5 @@
 package uk.org.openseizuredetector;
 
-import android.telephony.SmsMessage;
-
 import java.util.Calendar;
 import java.util.Locale;
 
@@ -18,10 +16,26 @@ public final class SmsText {
         Log.d(TAG, "SmsText constructor");
     }
 
+    /** GSM 03.38 default alphabet (1 septet each). */
+    private static final String GSM_BASIC =
+            "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?"
+            + "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+    /** GSM extension table (2 septets each). */
+    private static final String GSM_EXTENDED = "\f^{}\\[~]|€";
+
+    /*
+     * Don't use SmsMessage.calculateLength(): for non-GSM text longer than one SMS it reads
+     * SIM details, which can throw SecurityException and crash the app.
+     */
     public static boolean fitsOneSms(String s) {
-        boolean retVal = SmsMessage.calculateLength(s, false)[0] == 1;
-        Log.d(TAG, "fitsOneSms: " + s + " -> " + retVal);
-        return retVal;
+        int septets = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (GSM_BASIC.indexOf(c) >= 0) septets += 1;
+            else if (GSM_EXTENDED.indexOf(c) >= 0) septets += 2;
+            else return s.length() <= 70;  // UCS-2
+        }
+        return septets <= 160;
     }
 
     // Locale.US avoids non-Latin digits and decimal commas
