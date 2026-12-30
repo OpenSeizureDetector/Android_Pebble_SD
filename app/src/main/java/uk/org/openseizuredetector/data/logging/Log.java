@@ -77,6 +77,10 @@ public final class Log {
         return ret;
     }
 
+    public static String getStackTraceString(Throwable tr) {
+        return android.util.Log.getStackTraceString(tr);
+    }
+
     private static void writeToFileIfEnabled(String level, String tag, String msg, Throwable tr) {
         // Prevent recursion if OsdUtil.writeToSysLogFile internally calls Log
         if (sInWriteToFile.get()) {

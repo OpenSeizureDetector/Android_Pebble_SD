@@ -109,7 +109,7 @@ public class SdDataSourceNetwork extends SdDataSource {
         Log.i(TAG, "updatePrefs()");
         SharedPreferences SP = PreferenceManager
                 .getDefaultSharedPreferences(mContext);
-        mServerIP = SP.getString("ServerIP", "SET_FROM_XML");
+        mServerIP = SP.getString("ServerIP", "000.000.000.000");
         if (mServerIP == null) mServerIP = "";
         Log.v(TAG, "updatePrefs() - mServerIP = " + mServerIP);
         mServerServiceName = SP.getString("ServerServiceName", "");
@@ -123,17 +123,17 @@ public class SdDataSourceNetwork extends SdDataSource {
         }
         Log.v(TAG, "updatePrefs() - mServerServiceName = " + mServerServiceName);
         try {
-            String dataUpdatePeriodStr = SP.getString("DataUpdatePeriod", "SET_FROM_XML");
+            String dataUpdatePeriodStr = SP.getString("DataUpdatePeriod", "5000");
             mDataUpdatePeriod = Integer.parseInt(dataUpdatePeriodStr);
             Log.v(TAG, "updatePrefs() - mDataUpdatePeriod = " + mDataUpdatePeriod);
-            String connectTimeoutPeriodStr = SP.getString("ConnectTimeoutPeriod", "SET_FROM_XML");
+            String connectTimeoutPeriodStr = SP.getString("ConnectTimeoutPeriod", "5000");
             mConnnectTimeoutPeriod = Integer.parseInt(connectTimeoutPeriodStr);
             Log.v(TAG, "updatePrefs() - mConnectTimeoutPeriod = " + mConnnectTimeoutPeriod);
-            String readTimeoutPeriodStr = SP.getString("ReadTimeoutPeriod", "SET_FROM_XML");
+            String readTimeoutPeriodStr = SP.getString("ReadTimeoutPeriod", "5000");
             mReadTimeoutPeriod = Integer.parseInt(readTimeoutPeriodStr);
             Log.v(TAG, "updatePrefs() - mReadTimeoutPeriod = " + mReadTimeoutPeriod);
         } catch (Exception ex) {
-            Log.e(TAG, "updatePrefs() - " + ex.toString());
+            Log.e(TAG, "updatePrefs() - " + ex.toString() + "\n" + Log.getStackTraceString(ex));
             showToast("Problem Parsing Preferences - Something won't work");
         }
     }

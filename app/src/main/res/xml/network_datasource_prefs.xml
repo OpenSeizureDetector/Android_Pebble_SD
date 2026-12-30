@@ -31,5 +31,11 @@
         android:numeric="integer"
         android:summary="@string/connection_timeout_summary"
         android:title="@string/connection_timeout_title" />
+    <EditTextPreference
+        android:defaultValue="5000"
+        android:key="ReadTimeoutPeriod"
+        android:numeric="integer"
+        android:summary="@string/read_timeout_summary"
+        android:title="@string/read_timeout_title" />
 
 </PreferenceScreen>
