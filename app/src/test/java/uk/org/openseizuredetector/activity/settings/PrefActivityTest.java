@@ -149,6 +149,11 @@ public class PrefActivityTest {
      */
     @Test
     public void testPebbleSettingsOnlyVisibleForPebbleDataSource() {
+        // The Pebble Datasource header is an advanced setting and is only
+        // shown when advanced mode is enabled (see updateHeaders() in
+        // PrefActivity), so enable it before testing the DataSource filter.
+        prefs.edit().putBoolean("pref_advanced_mode", true).commit();
+
         // Test with Pebble datasource - should be visible
         prefs.edit().putString("DataSource", "Pebble").commit();
         PrefActivity activityPebble = Robolectric.buildActivity(PrefActivity.class)
