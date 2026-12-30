@@ -1135,6 +1135,7 @@
     <string name="pair_unnamed_server">the transmitting phone</string>
     <string name="pair_option_scan">Scan QR code</string>
     <string name="pair_option_type">Type the code in</string>
+    <string name="pair_option_pin">Enter the PIN</string>
     <string name="pair_option_remove">Remove pairing</string>
     <string name="pair_scan_prompt">Point the camera at the QR code shown on the transmitting phone</string>
     <string name="pair_no_camera">This phone has no camera, so the code must be typed in manually.</string>

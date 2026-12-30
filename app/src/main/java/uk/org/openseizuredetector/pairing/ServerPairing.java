@@ -10,8 +10,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.fragment.app.FragmentActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.google.zxing.client.android.Intents;
@@ -60,9 +60,9 @@ public final class ServerPairing {
             typeCode(ctx, callback);
             return;
         }
-        final ComponentActivity activity = findActivity(ctx);
+        final FragmentActivity activity = findActivity(ctx);
         if (activity == null) {
-            Log.w(TAG, "scan(): no ComponentActivity found for " + ctx);
+            Log.w(TAG, "scan(): no hosting activity found for " + ctx);
             Toast.makeText(ctx, R.string.pair_scan_failed, Toast.LENGTH_LONG).show();
             typeCode(ctx, callback);
             return;
@@ -118,9 +118,9 @@ public final class ServerPairing {
     }
 
     /** A Preference's context is a ContextThemeWrapper around the activity, so look through it. */
-    private static ComponentActivity findActivity(Context ctx) {
+    static FragmentActivity findActivity(Context ctx) {
         while (ctx instanceof ContextWrapper) {
-            if (ctx instanceof ComponentActivity) return (ComponentActivity) ctx;
+            if (ctx instanceof FragmentActivity) return (FragmentActivity) ctx;
             ctx = ((ContextWrapper) ctx).getBaseContext();
         }
         return null;

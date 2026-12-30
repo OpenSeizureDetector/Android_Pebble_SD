@@ -35,11 +35,8 @@ import uk.org.openseizuredetector.utils.SettingsUtil;
 import uk.org.openseizuredetector.utils.PreferenceUtils;
 
 import androidx.appcompat.app.AlertDialog;
-import java.text.DateFormat;
-import java.util.Date;
 
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -68,7 +65,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ListView;
@@ -78,27 +74,20 @@ import android.view.ViewGroup;
 import android.view.MenuItem;
 
 import androidx.activity.OnBackPressedCallback;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.PreferenceScreen;
 import androidx.preference.TwoStatePreference;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
-import uk.org.openseizuredetector.activity.main.PinEntryDialog;
-import uk.org.openseizuredetector.activity.startup.StartupActivity;
 import uk.org.openseizuredetector.pairing.AddRemoteDeviceDialog;
 import uk.org.openseizuredetector.pairing.PairedDevicesDialog;
-import uk.org.openseizuredetector.webserver.NetworkAuthenticationHelper;
 
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -883,35 +872,6 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
                     return true;
                 });
             }
-
-            Preference authPref = findPreference("Authenticate");
-            if (authPref != null) {
-                authPref.setOnPreferenceClickListener(pref -> {
-                    String serverIp = serverIpPref != null ? serverIpPref.getText() : null;
-                    Log.i(TAG, "Authenticate button clicked, serverIp: " + serverIp);
-                    showNetworkPinEntryDialog(serverIp);
-                    return true;
-                });
-            } else {
-                Log.e(TAG, "Authenticate preference not found");
-            }
-        }
-
-        private void showNetworkPinEntryDialog(String serverIp) {
-            PinEntryDialog dialog = PinEntryDialog.newInstance(serverIp, new PinEntryDialog.PinEntryListener() {
-                @Override
-                public void onPinEntrySuccess(String token) {
-                    Log.i(TAG, "PIN entry successful - token obtained");
-                    Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
-                }
-
-                @Override
-                public void onPinEntryCancelled() {
-                    Log.i(TAG, "PIN entry cancelled by user");
-                    Toast.makeText(requireContext(), "Authentication cancelled", Toast.LENGTH_SHORT).show();
-                }
-            });
-            dialog.show(getChildFragmentManager(), "PinEntryDialog");
         }
 
         private PreferenceCategory mNetCategory;

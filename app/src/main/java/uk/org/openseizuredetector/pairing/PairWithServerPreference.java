@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.FragmentActivity;
 import androidx.preference.EditTextPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceManager;
@@ -15,13 +16,15 @@ import androidx.preference.PreferenceManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import uk.org.openseizuredetector.R;
+import uk.org.openseizuredetector.data.logging.Log;
 
 /**
  * Network Datasource settings: pair this phone with the transmitting phone by scanning the QR
  * code that the transmitter shows (Remote Access - "Add a remote device" - "Show a QR code").  Also allows typing the code
- * in where scanning is not possible, and removing the pairing.
+ * in where scanning is not possible, authenticating with a PIN the transmitter shows, and removing the pairing.
  */
 public class PairWithServerPreference extends Preference {
+    private static final String TAG = "PairWithServerPreference";
 
     public PairWithServerPreference(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -63,6 +66,10 @@ public class PairWithServerPreference extends Preference {
             dialog.dismiss();
             ServerPairing.typeCode(ctx, this::apply);
         });
+        view.findViewById(R.id.btn_pair_pin).setOnClickListener(v -> {
+            dialog.dismiss();
+            showPinEntry(ctx);
+        });
         View removeButton = view.findViewById(R.id.btn_pair_remove);
         removeButton.setVisibility(paired ? View.VISIBLE : View.GONE);
         removeButton.setOnClickListener(v -> {
@@ -70,6 +77,41 @@ public class PairWithServerPreference extends Preference {
             remove();
         });
         dialog.show();
+    }
+
+    /** PIN pairing: the PIN dialog posts credentials itself; show it from the hosting activity. */
+    private void showPinEntry(final Context ctx) {
+        FragmentActivity activity = ServerPairing.findActivity(ctx);
+        if (activity == null) {
+            Log.e(TAG, "PIN pairing: no hosting activity found for " + ctx);
+            return;
+        }
+        PinEntryDialog pinEntryDialog = PinEntryDialog.newInstance(resolveServerIp(),
+                new PinEntryDialog.PinEntryListener() {
+                    @Override
+                    public void onPinEntrySuccess(String token) {
+                        Log.i(TAG, "PIN entry successful - token obtained");
+                        Toast.makeText(ctx, "Authentication successful!", Toast.LENGTH_SHORT).show();
+                    }
+
+                    @Override
+                    public void onPinEntryCancelled() {
+                        Log.i(TAG, "PIN entry cancelled by user");
+                        Toast.makeText(ctx, "Authentication cancelled", Toast.LENGTH_SHORT).show();
+                    }
+                });
+        pinEntryDialog.show(activity.getSupportFragmentManager(), "PinEntryDialog");
+    }
+
+    /** The ServerIP the same way {@link #apply} resolves it: the preference value, else the saved default. */
+    private String resolveServerIp() {
+        Preference ipPref = getPreferenceManager() != null
+                ? getPreferenceManager().findPreference("ServerIP") : null;
+        if (ipPref instanceof EditTextPreference) {
+            return ((EditTextPreference) ipPref).getText();
+        }
+        return PreferenceManager.getDefaultSharedPreferences(getContext())
+                .getString("ServerIP", "");
     }
 
     private void apply(PairingPayload payload) {

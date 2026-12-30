@@ -25,7 +25,7 @@ import androidx.preference.PreferenceManager;
 
 import uk.org.openseizuredetector.R;
 import uk.org.openseizuredetector.activity.bluetooth.BLEScanActivity;
-import uk.org.openseizuredetector.activity.main.PinEntryDialog;
+import uk.org.openseizuredetector.pairing.PinEntryDialog;
 import uk.org.openseizuredetector.pairing.PairingPayload;
 import uk.org.openseizuredetector.pairing.ServerPairing;
 import uk.org.openseizuredetector.discovery.OsdDiscoveryDialog;
@@ -415,14 +415,19 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         }
     }
 
-    /** The QR-code and typed-code options are offered only when the host needs a credential. */
+    /** The QR-code, PIN and typed-code options are offered only when the host needs a credential. */
     private void setPairingOptionsVisible(boolean visible) {
         if (mNetworkConfigView == null) return;
         int state = visible ? View.VISIBLE : View.GONE;
+        View pinEntry = mNetworkConfigView.findViewById(R.id.btn_authenticate);
+        if (pinEntry != null) {
+            pinEntry.setVisibility(state);
+        }
         View scan = mNetworkConfigView.findViewById(R.id.btn_scan_qr);
         if (scan != null) scan.setVisibility(state);
-        View typeCode = mNetworkConfigView.findViewById(R.id.btn_type_pairing_code);
-        if (typeCode != null) typeCode.setVisibility(state);
+        // Hide the "type code" option if the QR-code option is available, because it's a bit more work for the user - we show the PIN entry option instead.
+        // View typeCode = mNetworkConfigView.findViewById(R.id.btn_type_pairing_code);
+        // if (typeCode != null) typeCode.setVisibility(state);
     }
 
     // ---- automatic search for the transmitting phone ----
@@ -637,10 +642,12 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         
         retryButton.setVisibility(View.GONE);
         
-        MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
+        /*MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
         if (btnAuthenticate != null) {
             btnAuthenticate.setVisibility(View.VISIBLE);
         }
+        */
+
         setPairingOptionsVisible(true);
         
         disableNextButton();
@@ -665,9 +672,9 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
 
         // The host answered /data with 200, so it does not need a PIN from this phone (either
         // because it does not require one, or because this phone is already paired).
-        MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
+        //MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
         Log.i(TAG, "Server accepted the request - no PIN needed");
-        btnAuthenticate.setVisibility(View.GONE);
+        //btnAuthenticate.setVisibility(View.GONE);
         setPairingOptionsVisible(false);
         enableNextButton();
         retryButton.setVisibility(View.GONE);
@@ -707,10 +714,10 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         retryButton.setVisibility(View.VISIBLE);
         disableNextButton();
 
-        MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
-        if (btnAuthenticate != null) {
-            btnAuthenticate.setVisibility(View.GONE);
-        }
+        //MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
+        //if (btnAuthenticate != null) {
+        //    btnAuthenticate.setVisibility(View.GONE);
+        //}
         setPairingOptionsVisible(false);
     }
 
