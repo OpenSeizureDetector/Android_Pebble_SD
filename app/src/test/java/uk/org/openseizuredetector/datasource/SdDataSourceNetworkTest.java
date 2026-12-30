@@ -1,7 +1,6 @@
 package uk.org.openseizuredetector.datasource;
 
 import static org.junit.Assert.*;
-import static org.robolectric.Shadows.shadowOf;
 
 import org.junit.After;
 import org.junit.Before;
@@ -16,13 +15,18 @@ import android.os.Looper;
 
 import androidx.test.core.app.ApplicationProvider;
 
+import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 
+import org.json.JSONException;
+
+import uk.org.openseizuredetector.data.AlarmState;
 import uk.org.openseizuredetector.data.SdData;
+import uk.org.openseizuredetector.pairing.ClientCredentialStore;
 
 @RunWith(org.robolectric.RobolectricTestRunner.class)
 @Config(sdk = 33)
@@ -36,6 +40,12 @@ public class SdDataSourceNetworkTest {
         context = ApplicationProvider.getApplicationContext();
         server = new MockWebServer();
         server.start();
+        // Credential isolation: SdDataSourceNetwork reads pairing state through the
+        // ClientCredentialStore singleton, so drop any credential left behind by another
+        // test and make sure no stale instance (with a cached SharedPreferences) survives.
+        ClientCredentialStore.setInstanceForTest(null);
+        context.getSharedPreferences(ClientCredentialStore.PREFS_FILE, Context.MODE_PRIVATE)
+                .edit().clear().commit();
     }
 
     @After
@@ -233,6 +243,139 @@ public class SdDataSourceNetworkTest {
         assertEquals(sd0.mlModelNames[1], sd1.mlModelNames[1]);
         assertEquals(sd0.mlModelProbs[1], sd1.mlModelProbs[1], 1e-9);
         assertEquals(sd0.mlModelStates[1], sd1.mlModelStates[1]);
+    }
+
+    // ---- Helpers -------------------------------------------------------------------------
+
+    private SdDataSourceNetwork newRunningNetwork(SdDataReceiver receiver) {
+        SdDataSourceNetwork net = new SdDataSourceNetwork(context, new Handler(Looper.getMainLooper()), receiver);
+        net.setServerBaseUrl(server.url("/").toString());
+        net.setRunning(true);
+        return net;
+    }
+
+    private SdData awaitFaultDelivery(TestReceiver receiver) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (receiver.last == null && System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS);
+            receiver.latch.await(20, TimeUnit.MILLISECONDS);
+        }
+        return receiver.last;
+    }
+
+    // ---- Async fault mapping (downloadSdData) --------------------------------------------
+
+    @Test
+    public void testDownloadConnectionFailureReportsNoConnectionToServer() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
+        server.shutdown();
+
+        TestReceiver receiver = new TestReceiver();
+        SdDataSourceNetwork net = newRunningNetwork(receiver);
+        net.downloadSdData();
+
+        SdData sd = awaitFaultDelivery(receiver);
+        assertNotNull("No fault delivered", sd);
+        assertEquals("Warning - No Connection to Server", sd.alarmPhrase);
+        assertEquals(AlarmState.NETFAULT, sd.alarmState);
+        assertFalse(sd.serverOK);
+        assertFalse(sd.watchConnected);
+        assertFalse(sd.watchAppRunning);
+    }
+
+    @Test
+    public void testDownloadUnpaired401ReportsNotPairedWithServer() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(401).setBody("unauthorised"));
+
+        TestReceiver receiver = new TestReceiver();
+        SdDataSourceNetwork net = newRunningNetwork(receiver);
+        net.downloadSdData();
+
+        SdData sd = awaitFaultDelivery(receiver);
+        assertNotNull("No fault delivered", sd);
+        assertEquals("Warning - Not paired with server (Settings - Data Source - Pair with server)", sd.alarmPhrase);
+        assertEquals(AlarmState.NETFAULT, sd.alarmState);
+        assertFalse(sd.serverOK);
+        assertFalse(sd.watchConnected);
+        assertFalse(sd.watchAppRunning);
+    }
+
+    @Test
+    public void testDownloadMalformedJsonReportsInvalidDataFromServer() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("this is not json {["));
+
+        TestReceiver receiver = new TestReceiver();
+        SdDataSourceNetwork net = newRunningNetwork(receiver);
+        net.downloadSdData();
+
+        SdData sd = awaitFaultDelivery(receiver);
+        assertNotNull("No fault delivered", sd);
+        assertEquals("Warning - Invalid data from server", sd.alarmPhrase);
+        assertEquals(AlarmState.NETFAULT, sd.alarmState);
+        assertFalse(sd.serverOK);
+        assertFalse(sd.watchConnected);
+        assertFalse(sd.watchAppRunning);
+    }
+
+    // No test for "Warning - Error downloading data" (Callback.onError, L253):
+    // the branch is defensive-only and unreachable from any production path.
+    // The async task body (SdDataSourceNetwork L166-220) can only throw checked
+    // exceptions, each caught with a phrase-specific SdData + onSuccess():
+    //   - JSONException  -> "Warning - Invalid data from server"
+    //   - NotAuthorisedException -> "Warning - Not paired with server..."
+    //   - IOException    -> "Warning - No Connection to Server"
+    // Everything else in the body is pure string work (makeDataUrl,
+    // RequestSigner.token/signature, ClientCredentialStore.authorizationHeader)
+    // which cannot throw an unchecked exception, so BackgroundTaskExecutor's
+    // catch(Exception) -> onError path (which would need an unchecked exception
+    // escaping the task) can never fire. A MockWebServer dispatcher that throws
+    // does NOT trigger it either: MockWebServer catches dispatcher throws
+    // server-side and closes the socket, so the client sees an IOException
+    // ("No Connection to Server") instead.
+
+    // ---- Sync exception types (downloadSdDataSync) ----------------------------------------
+
+    @Test
+    public void testSyncDownloadUnpairedThrowsNotAuthorised() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(401).setBody("unauthorised"));
+
+        TestReceiver receiver = new TestReceiver();
+        SdDataSourceNetwork net = newRunningNetwork(receiver);
+        try {
+            net.downloadSdDataSync();
+            fail("expected NotAuthorisedException");
+        } catch (SdDataSourceNetwork.NotAuthorisedException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("HTTP 401"));
+            assertTrue(e.getMessage(), e.getMessage().contains("this phone is not paired"));
+        }
+    }
+
+    @Test
+    public void testSyncDownloadConnectionFailureThrowsIOException() throws Exception {
+        server.shutdown();
+
+        TestReceiver receiver = new TestReceiver();
+        SdDataSourceNetwork net = newRunningNetwork(receiver);
+        try {
+            net.downloadSdDataSync();
+            fail("expected IOException");
+        } catch (java.net.ConnectException e) {
+            // expected
+        }
+    }
+
+    @Test
+    public void testSyncDownloadMalformedJsonThrowsJSONException() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("this is not json {["));
+
+        TestReceiver receiver = new TestReceiver();
+        SdDataSourceNetwork net = newRunningNetwork(receiver);
+        try {
+            net.downloadSdDataSync();
+            fail("expected JSONException");
+        } catch (JSONException e) {
+            // expected
+        }
     }
 
 }
