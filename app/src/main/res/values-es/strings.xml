@@ -89,6 +89,10 @@
     <string name="AlarmFreqMaxSummary">Frecuencia máxima de ROI (Hz) (predeterminado = 8 Hz)</string>
     <string name="AlarmFreqMinTitle">AlarmFreqMin (Hz)</string>
     <string name="AlarmFreqMinSummary">Frecuencia mínima de ROI (Hz) (predeterminado = 3 Hz)</string>
+    <string name="FlapAlarmFreqMaxTitle">Frecuencia máxima de la alarma de aleta (Hz)</string>
+    <string name="FlapAlarmFreqMaxSummary">Frecuencia máxima de ROI (Hz) (por defecto = 4 Hz)</string>
+    <string name="FlapAlarmFreqMinTitle">Frecuencia mínima de la alarma de aleta (Hz)</string>
+    <string name="FlapAlarmFreqMinSummary">Frecuencia mínima de ROI (Hz) (por defecto = 2 Hz)</string>
     <string name="HRAlarmEnabledTitle">Alarmas de FC</string>
     <string name="HRAlarmEnabledSummary" />
     <string name="HRNullAlarmTitle">Tratar FC nula como alarma</string>
@@ -642,7 +646,10 @@ o envía un correo a graham@openseizuredetector.org.uk\n\nApp Android y app de r
     <string name="onboarding_network_config_title">Configurar conexión de red</string>
     <string name="onboarding_network_config_about_title">Sobre modo red:</string>
     <string name="onboarding_network_config_description">• Se conecta a otro dispositivo con OpenSeizureDetector para generar notificaciones de alarma y aviso\n\n• Este dispositivo recibirá notificaciones de alarma del dispositivo remoto\n\n• Ambos dispositivos deben estar en la misma red WiFi\n\n• Útil si no puedes oír las alarmas de OpenSeizureDetector principal desde otra parte de la casa</string>
+    <string name="onboarding_network_config_authenticate_btn">Autenticar</string>
+    <string name="onboarding_network_config_auth_required">Este servidor requiere autenticación.</string>
     <string name="onboarding_network_config_find_device">Para hallar la IP remota, mira en «Sistema» de OpenSeizureDetector:\n«Acceder al servidor en: http://xxx.xxx.xxx.xxx:8080»,\no consulta tu router.</string>
+    <string name="_onboarding_network_config_find_device">Para averiguar la dirección IP del dispositivo remoto, busca en la pestaña «Sistema» de la pantalla principal de OpenSeizureDetector la entrada «Acceder al servidor en: http://xxx.xxx.xxx.xxx:8080», o consulta la lista de clientes de tu router.</string>
     <string name="onboarding_network_config_ip_label">IP del disp. remoto</string>
     <string name="onboarding_network_config_ip_hint">192.168.1.100</string>
     <string name="onboarding_network_config_validation_prompt">Introduce arriba la IP del disp. OSD</string>
@@ -909,6 +916,10 @@ o envía un correo a graham@openseizuredetector.org.uk\n\nApp Android y app de r
     <string name="vibrate_on_warning_summary">Hacer vibrar también el teléfono cuando suene una advertencia (una vibración larga).</string>
     <string name="vibrate_on_fault_title">¿Vibrar en caso de fallo del sistema?</string>
     <string name="vibrate_on_fault_summary">Hacer vibrar también el teléfono cuando se produzca un aviso de fallo del sistema (una vibración corta).</string>
+    <string name="pinetime_fw_update_title">Actualizar el firmware?</string>
+    <string name="pinetime_fw_update_message">Hay disponible una nueva actualización de firmware para el reloj (versión %1$s). Tu reloj tiene la versión %2$s.</string>
+    <string name="pinetime_fw_update_now">Actualizar el firmware</string>
+    <string name="pinetime_fw_not_now">Ahora no</string>
     <string name="cancel_audible_period_title">Duración del silenciamiento de las alarmas</string>
     <string name="cancel_audible_period_summary">Tiempo (en minutos) durante el cual las alarmas permanecen silenciadas para evitar que suenen después de pulsar el botón \'Silenciar alarmas\'.</string>
     <string name="prob_thresh">Umbral de probabilidad</string>
@@ -993,6 +1004,41 @@ o envía un correo a graham@openseizuredetector.org.uk\n\nApp Android y app de r
     <string name="local_network_not_now">Ahora no</string>
     <string name="local_network_permission_warning">Esperando autorización para acceder a la red local…</string>
     <!-- Message of the day -->
+    <string name="dismiss_button">Descartar</string>
+    <string name="error_starting_connect_activity">Error al iniciar la actividad «Conectar»</string>
+    <string name="require_authentication">Requerir autenticación</string>
+    <string name="require_authentication_summary">Los demás dispositivos (navegadores web y fuentes de datos de red) deben emparejarse con este teléfono antes de poder conectarse. Desactiva esta opción para permitir que cualquier dispositivo de tu red se conecte sin necesidad de emparejarse.</string>
+    <string name="require_authentication_off_title">¿Desactivar la autenticación?</string>
+    <string name="require_authentication_off_message">Cualquier persona conectada a la misma red que este teléfono podrá ver los datos de la convulsión y utilizar la página web y las fuentes de datos de red sin necesidad de emparejamiento. Los dispositivos emparejados se mantienen. Desactiva esta opción únicamente en una red en la que confíes, y nunca en una red Wi-Fi pública.</string>
+    <string name="require_authentication_off_ok">Apagar</string>
+    <string name="remote_devices_category_title">Dispositivos remotos</string>
+    <string name="remote_add_device_title">Añadir un dispositivo remoto</string>
+    <string name="remote_add_qr_button">Mostrar un código QR</string>
+    <string name="remote_add_qr_description">En el caso de otro teléfono con OSD: escanea el código con su cámara.</string>
+    <string name="remote_add_pin_button">Mostrar un PIN de 6 dígitos</string>
+    <string name="remote_add_pin_description">Si utilizas un navegador web o un teléfono que no pueda escanear el código: introduce el PIN.</string>
+    <string name="connect_title">Añadir un dispositivo remoto</string>
+    <string name="connect_intro_address">En el otro dispositivo, abre un navegador web y ve a:</string>
+    <string name="connect_intro_pin">A continuación, introduce este PIN:</string>
+    <string name="connect_intro_app">Un teléfono que funciona con OSD solicita el mismo PIN cuando se conecta a este teléfono.</string>
+    <string name="connect_no_wifi">Este teléfono no tiene conexión Wi-Fi. Conéctalo primero a la red Wi-Fi.</string>
+    <string name="connect_expires_in">El PIN es válido durante %1$d:%2$02d. Se ha generado automáticamente un nuevo PIN.</string>
+    <string name="connect_waiting">A la espera del otro dispositivo…</string>
+    <string name="connect_connected">✓ \"%1$s\" está conectado.</string>
+    <string name="connect_new_pin">Nuevo PIN</string>
+    <string name="connect_add_another">Añadir otro dispositivo</string>
+    <string name="connect_error">No se ha podido generar un PIN. Comprueba que la función de supervisión se esté ejecutando en este teléfono.</string>
+    <string name="pair_success_named">✓ \"%1$s\" está emparejado. Puedes cerrar esta ventana.</string>
+    <string name="pair_notification_channel">Se ha emparejado un nuevo dispositivo</string>
+    <string name="pair_notification_title">Se ha emparejado un nuevo dispositivo</string>
+    <string name="pair_notification_text">\"%1$s\" ya puede conectarse a este teléfono. Si no has sido tú, elimínalo en Ajustes - Acceso remoto - Dispositivos emparejados.</string>
+    <string name="discovery_auto_filled">Se ha encontrado \"%1$s\" en tu red y se ha introducido su dirección. Cámbiala si no es el teléfono correcto.</string>
+    <string name="auth_notice_title">El acceso remoto ahora requiere emparejamiento</string>
+    <string name="auth_notice_host_message">Ahora, los demás dispositivos (navegadores web y fuentes de datos de red) deben emparejarse con este teléfono antes de poder conectarse. Para emparejar un dispositivo, abre el menú y selecciona «Añadir un dispositivo remoto». Puedes desactivar esta opción en Ajustes - Acceso remoto - Requerir autenticación.</string>
+    <string name="auth_notice_network_message">Si el teléfono que envía tus datos te pide ahora que lo emparejes, aparecerá el mensaje «No emparejado». Empareja este teléfono en «Ajustes» - «Fuente de datos», utilizando el código QR o el PIN que aparece en el teléfono emisor (menú - «Añadir un dispositivo remoto»).</string>
+    <string name="remote_add_device_summary">Empareja otro teléfono o un navegador web para que pueda conectarse a este teléfono.</string>
+    <string name="remote_access_category">Acceso remoto</string>
+    <string name="remote_access_summary">Exigir autenticación, desactivar el acceso y gestionar los dispositivos emparejados</string>
     <string name="motd_info_desc">Información disponible. Toca para leerla.</string>
     <string name="motd_security_desc">Aviso de seguridad disponible. Toca para leerlo.</string>
     <string name="motd_dialog_title">Mensajes</string>
@@ -1032,6 +1078,7 @@ o envía un correo a graham@openseizuredetector.org.uk\n\nApp Android y app de r
     <string name="pair_unnamed_server">el otro teléfono</string>
     <string name="pair_option_scan">Escanear código QR</string>
     <string name="pair_option_type">Introducir código manualmente</string>
+    <string name="pair_option_pin">Introduce el PIN</string>
     <string name="pair_option_remove">Eliminar vinculación</string>
     <string name="pair_scan_prompt">Apuntar la cámara hacia el código QR que se muestra en el teléfono emisor.</string>
     <string name="pair_no_camera">Este dispositivo no tiene cámara. El código debe introducirse manualmente.</string>

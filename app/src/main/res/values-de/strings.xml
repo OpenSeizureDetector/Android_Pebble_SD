@@ -110,6 +110,10 @@
     <string name="AlarmFreqMaxSummary">Maximalfrequenz des Messbereichs (Hz) (Standard = 8 Hz)</string>
     <string name="AlarmFreqMinTitle">AlarmFreqMin (Hz)</string>
     <string name="AlarmFreqMinSummary">Minimalfrequenz des Messbereichs (Hz) (Standard = 3 Hz)</string>
+    <string name="FlapAlarmFreqMaxTitle">Max. Wedel-Alarm-Freq. (Hz)</string>
+    <string name="FlapAlarmFreqMaxSummary">Maximale ROI Frequenz (Hz), Default = 4 Hz</string>
+    <string name="FlapAlarmFreqMinTitle">Min. Wedel-Alarm-Freq. (Hz)</string>
+    <string name="FlapAlarmFreqMinSummary">Minimale ROI Frequenz (Hz), Default = 2 Hz</string>
     <string name="HRAlarmEnabledTitle">Herzfrequenz-Alarme</string>
     <string name="HRAlarmEnabledSummary" />
     <string name="HRNullAlarmTitle">Herzfrequenz-Rate Null löst Alarm aus</string>
@@ -715,7 +719,10 @@
     <string name="onboarding_network_config_title">Netzwerk-Verbindung konfigurieren</string>
     <string name="onboarding_network_config_about_title">Über Neztwerk-Modus:</string>
     <string name="onboarding_network_config_description">• Verbindet sich mit einem anderen Gerät auf dem die OpenSeizureDetector App läuft um Alarme und Warnungen zu übermitteln  • Dieses Gerät empfängt Alarm-Benachrichtigungen vom externen Gerät  • Beide Geräte müssen im gleichen WLAN verbunden sein  • Geeignet wenn Du z. B. die OpenSeizureDetector Alarme vom Hauptgerät in einem anderen Teil des Gebäudes nicht hören kannst.</string>
+    <string name="onboarding_network_config_authenticate_btn">Authentifizieren</string>
+    <string name="onboarding_network_config_auth_required">Authentifizierung erforderlich.</string>
     <string name="onboarding_network_config_find_device">"Um die IP-Adresse des externen Geräts zu finden, bitte im Hauptbildschirm den 'System' Reiter öffnen. Dort den Eintrag 'Server Zugriff via http://xxx.xxx.xxx.xxx:8080' oder auf dem WLAN Router die Liste der angeschlossenen Geräte prüfen.  "</string>
+    <string name="_onboarding_network_config_find_device">Um die IP-Adresse des Remote-Geräts zu finden auf der Registerkarte „System“ des OpenSeizureDetector-Hauptbildschirms nach dem Eintrag „Access Server at: http://xxx.xxx.xxx.xxx:8080“ suchen, oder die Client-Liste des Netzwerk-Routers überprüfen.</string>
     <string name="onboarding_network_config_ip_label">IP Adresse des externen Geräts</string>
     <string name="onboarding_network_config_ip_hint">192.168.1.100</string>
     <string name="onboarding_network_config_validation_prompt">Die IP Adresse des o. a. OpenSeizureDetector Geräts eingeben</string>
@@ -731,7 +738,6 @@
     <string name="onboarding_other_config_help_title">Brauchst Du Hilfe?</string>
     <string name="onboarding_other_config_help_text">Detaillierte Anweisungen zur Konfiguration des spezifischen Geräts finden sich hier:  https://github.com/OpenSeizureDetector/OpenSeizureDetector  Man kann auch unser Support-Team durch die Einstellungen der App kontaktieren.</string>
     <string name="onboarding_other_config_next_step">Als nächstes konfigurieren wir den Anfallerkennungs-Algorithmus.</string>
-
     <!-- Onboarding Garmin Configuration Fragment -->
     <string name="onboarding_garmin_config_title">Garmin Watch konfigurieren</string>
     <string name="onboarding_garmin_config_subtitle">Garmin Watch für Anfallserkennung einrichten - dazu die \'Garmin Seizure Detector\' Seite auf der OpenSeizureDetector.org.uk Webseite für Detail-Instruktionen konsultieren</string>
@@ -756,7 +762,6 @@
     <string name="server_validated_successfully">✓ Server erfolgreich validiert</string>
     <string name="cannot_reach_server_error">✗ Kann Server nicht erreichen. Bitte prüfe: • IP Adresse ist korrekt • Server läuft • Geräte befinden sich im selben WLAN</string>
     <string name="cannot_open_google_play">Kann Google Play Store nicht öffnen</string>
-
     <!-- Foreground service startup failure strings -->
     <string name="fgs_error_channel_name">OpenSeizureDetector Fehler</string>
     <string name="fgs_start_failed_toast">OpenSeizureDetector kann Datenerfassung nicht starten — bitte starte die App oder das Handy neu</string>
@@ -980,6 +985,10 @@
     <string name="vibrate_on_warning_summary">Das Handy soll bei Warnungen auch vibrieren (eine lange Vibration).</string>
     <string name="vibrate_on_fault_title">Bei System-Fehlern vibrieren?</string>
     <string name="vibrate_on_fault_summary">Das Handy soll bei System-Fehlern auch vibrieren (eine kurze Vibration).</string>
+    <string name="pinetime_fw_update_title">Firmware updaten?</string>
+    <string name="pinetime_fw_update_message">Eine neue Armband-Uhr Firmware (Version %1$s) ist verfügbar. Die momentane Version ist %2$s.</string>
+    <string name="pinetime_fw_update_now">Firmware-Update</string>
+    <string name="pinetime_fw_not_now">Nicht jetzt</string>
     <string name="cancel_audible_period_title">Stummschaltungsdauer für Alarme</string>
     <string name="cancel_audible_period_summary">Die Dauer (in Minuten), für die Alarme stummgeschaltet werden, um zu verhindern, dass nach dem Drücken der Schaltfläche \'Alarme stummschalten\' Alarme ertönen.</string>
     <string name="prob_thresh">Wahrscheinlichkeitsschwelle</string>
@@ -1064,6 +1073,44 @@
     <string name="local_network_not_now">Jetzt nicht</string>
     <string name="local_network_permission_warning">Warte auf die Berechtigung für den Zugriff auf das lokale Netzwerk…</string>
     <!-- Message of the day -->
+    <string name="dismiss_button">Verwerfen</string>
+    <string name="error_starting_connect_activity">Fehler beim Start der Verbindung</string>
+    <string name="require_authentication">Authorisation erforderlich</string>
+    <string name="require_authentication_summary">Andere Geräte (Web Browser oder Netzwerk-Datenquelle) müssen mit diesem Handy gekoppelt werden bevor sie sich verbinden können. Häkchen entfernen, damit sich jedes Gerät im Netzwerk ohne Kopplung verbinden kann.</string>
+    <string name="require_authentication_off_title">Authentifizierung abschalten?</string>
+    <string name="require_authentication_off_message">Jeder im gleichen Netzwerk wie dieses Smartphone, kann die Daten einsehen und die Webseite nutzen, ohne eine Kopplung vornehmen zu müssen. Früher gekoppelte Geräte bleiben erhalten. Diese Funktion nur in einem privaten, vertrauenswürdigen Netzwerk deaktivieren, jedoch niemals in öffentlichen WLAN-Netzwerken.</string>
+    <string name="require_authentication_off_ok">Abschalten</string>
+    <string name="remote_devices_category_title">Fern-Geräte</string>
+    <string name="remote_add_device_title">Ein externes Gerät hinzu fügen</string>
+    <string name="remote_add_qr_button">Einen QR-Code zeigen</string>
+    <string name="remote_add_qr_description">Ein anderes Gerät auf dem OSD installiert ist scannt diesen Code mit der Kamera.</string>
+    <string name="remote_add_pin_button">6-stelligen PIN zeigen</string>
+    <string name="remote_add_pin_description">Für Web-Browser oder Handys die den Code nicht scannen können: PIN eingeben.</string>
+    <string name="connect_title">Ein externes Gerät hinzu fügen</string>
+    <string name="connect_intro_address">In dem anderen Gerät im Web-Browser diese Seite öffnen:</string>
+    <string name="connect_intro_pin">Nun diesen PIN eingeben:</string>
+    <string name="connect_intro_app">A phone running OSD asks for the same PIN when it connects to this phone.</string>
+    <string name="connect_no_wifi">Dieses Handy hat keinen WLAN Zugriff. Bitte zuerst mit dem WLAN verbinden.</string>
+    <string name="connect_expires_in">PIN gültig für %1$d:%2$02d. Ein neuer PIN wird automatisch generiert.</string>
+    <string name="connect_waiting">Warte auf das andere Gerät...</string>
+    <string name="connect_renewed">Der PIN wurde erneuert. Bitte den neuen PIN verwenden.</string>
+    <string name="connect_connected">✓ \"%1$s\" ist verbunden.</string>
+    <string name="connect_new_pin">Neuer PIN</string>
+    <string name="connect_add_another">Ein Gerät hinzu fügen</string>
+    <string name="connect_error">Ein PIN konnte nicht generiert werden. Bitte sicher stellen, dass Monitoring auf diesem Telefon läuft.</string>
+    <string name="pair_success_named">✓ \"%1$s\" ist gekoppelt. Das Fenster kann geschlossen werden.</string>
+
+    <string name="pair_notification_channel">Neues Gerät gekoppelt</string>
+    <string name="pair_notification_title">Neues Gerät gekoppelt</string>
+    <string name="pair_notification_text">\"%1$s\" hat nun Zugriff auf dieses Handy. Bei Bedarf kann dies in Einstellungen - Externer Zugriff - Verbundene Geräte rückgängig gemacht werden.</string>
+    <string name="discovery_auto_filled">\"%1$s\" wurde im Netzwerk gefunden und im Adressfeld eingetragen. Bitte ändern, falls dies nicht das korrekte Handy ist.</string>
+    <string name="auth_notice_title">Externer Zugriff benötigt nun eine Kopplung</string>
+    <string name="auth_notice_host_message">Andere Geräte (Web Browser oder Netzwerk-Datenquelle) müssen mit diesem Handy gekoppelt werden bevor sie sich verbinden können. Um ein Gerät zu koppeln, das Menü \"Anderes Gerät koppeln\" öffnen. Dies kann in Einstellungen - Fernzugriff - Authorisation erforderlich abgeschaltet werden</string>
+    <string name="auth_notice_network_message">Falls das sendende Telefon nun nach einer Kopplung fragt, wird auf diesem Telefon „Nicht gekoppelt“ angezeigt. Zum koppeln unter „Einstellungen“ – „Datenquelle“ mithilfe des QR-Codes oder PIN, die auf dem sendenden Telefon angezeigt werden (Menü – „Remote-Gerät hinzufügen“).</string>
+    <string name="remote_add_device_summary">Ein anderes Handy oder Web-Browser koppeln, um eine Verbindung mit diesem Handy zu ermöglichen.</string>
+    <string name="remote_access_category">Externer Zugriff</string>
+    <string name="remote_access_summary">Authentifizierung notwendig, Zugriff deaktivieren und gekoppelte Geräte verwalten</string>
+    <!-- Message of the day -->
     <string name="motd_info_desc">Information verfügbar. Zum Lesen antippen.</string>
     <string name="motd_security_desc">Sicherheitshinweis verfügbar. Zum Lesen antippen.</string>
     <string name="motd_dialog_title">Mitteilungen</string>
@@ -1103,6 +1150,7 @@
     <string name="pair_unnamed_server">dem anderen Handy</string>
     <string name="pair_option_scan">QR-Code scannen</string>
     <string name="pair_option_type">Code manuell eingeben</string>
+    <string name="pair_option_pin">PIN eingeben</string>
     <string name="pair_option_remove">Kopplung löschen</string>
     <string name="pair_scan_prompt">Die Kamera auf den QR-Code richten, der auf dem sendenden Handy angezeigt wird.</string>
     <string name="pair_no_camera">Dieses Gerät hat keine Kamera. Der Code muss manuell eingegeben werden.</string>

@@ -390,11 +390,7 @@
     <string name="not_updating_no_network">No Network Connection</string>
     <string name="error_connecting_to_server">Error Connecting to Server</string>
     <string name="battery_usage_optimisation_dialog_title">WARNING: Battery Usage Optimisation</string>
-    <string name="battery_usage_optimisation_dialog_text">
-        <b>WARNING:  The Android System Battery Optimisation Settings are configured to \'Optimise\' OpenSeizureDetector.</b>\n\n
-        This means it is likely to be shutdown when operating on battery power, so will not work correctly\n\n
-        Please go into the Phone Settings and select <b>Apps->OpenSeizureDetector->Battery->Optimise battery usage</b> and set it so
-        that OpenSeizureDetector is NOT optimised (on Older versions of Andoroid this option is in  </string>
+    <string name="battery_usage_optimisation_dialog_text">"         <b>WARNING:  The Android System Battery Optimisation Settings are configured to 'Optimise' OpenSeizureDetector.</b>           This means it is likely to be shutdown when operating on battery power, so will not work correctly           Please go into the Phone Settings and select <b>Apps->OpenSeizureDetector->Battery->Optimise battery usage</b> and set it so         that OpenSeizureDetector is NOT optimised (on Older versions of Andoroid this option is in  "</string>
     <string name="local_data">Local Data</string>
     <string name="shared_data">Shared Data</string>
     <string name="prune_database">Prune Database</string>
@@ -405,16 +401,7 @@
     <string name="datasharing_notification_text">Select for more information</string>
     <string name="datasharing_notification_title">OpenSeizureDetector Data Sharing Problem</string>
     <string name="datasharing_about_title">OpenSeizureDetector Data Sharing</string>
-    <string name="datasharing_about_text">
-        <b>Please register for Data Sharing and Log in using the App menu or button below</b>\n\n
-        This will help with developing OpenSeizureDetector to increase the
-        detection reliability and reduce the false alarm rate\n\n
-        If you would like more information about the data sharing system and privacy policy, please see the
-        Data Sharing page (https://www.openseizuredetector.org.uk/static/osd_pages/pages-user/data-sharing/index.html) and Privacy Policy (https://www.openseizuredetector.org.uk/static/osd_pages/pages-about/privacy-policy.html)
-        \n on the
-        https://openseizuredetector.org.uk web site.
-
-    </string>
+    <string name="datasharing_about_text">"         <b>Please register for Data Sharing and Log in using the App menu or button below</b>           This will help with developing OpenSeizureDetector to increase the         detection reliability and reduce the false alarm rate           If you would like more information about the data sharing system and privacy policy, please see the         Data Sharing page (https://www.openseizuredetector.org.uk/static/osd_pages/pages-user/data-sharing/index.html) and Privacy Policy (https://www.openseizuredetector.org.uk/static/osd_pages/pages-about/privacy-policy.html)           on the         https://openseizuredetector.org.uk web site.      "</string>
     <string name="sms_permissions_rationale_1">
         OpenSeizureDetector needs permission to <b>read your phone state and send SMS messages</b> to enable it to send SMS alerts when it detects a seizure.\n\n
         With this permission enabled the App will <b>send an SMS message to the phone numbers you enter on th Alarm settings page of the app when it detects a seizure</b>.\n\n
@@ -703,7 +690,7 @@
     <string name="onboarding_network_config_title">Configure Network Connection</string>
     <string name="onboarding_network_config_about_title">About Network Mode:</string>
     <string name="onboarding_network_config_description">• Connects to another device running OpenSeizureDetector to generate Alarm and Warning Notifications\n\n• This device will receive alarm notifications from the remote device\n\n• Both devices must be on the same WiFi network\n\n• Useful if you can not hear the main OpenSeizureDevice alarms from another part of the house</string>
-    <string name="_onboarding_network_config_find_device">To find the remote device\'s IP address, look on the \'System\' tab of the main OpenSeizureDetector screen for\n\'Access Server at: http://xxx.xxx.xxx.xxx:8080\',\nor check your router\'s client list.</string>
+    <string name="_onboarding_network_config_find_device">To find the remote device\'s IP address, look on the \'System\' tab of the main OpenSeizureDetector screen for \'Access Server at: http://xxx.xxx.xxx.xxx:8080\', or check your router\'s client list.</string>
     <string name="onboarding_network_config_ip_label">Remote Device IP Address</string>
     <string name="onboarding_network_config_ip_hint">192.168.1.100</string>
     <string name="onboarding_network_config_validation_prompt">Enter the IP address of the OpenSeizureDetector device above</string>
@@ -720,7 +707,6 @@
     <string name="onboarding_other_config_help_title">Need Help?</string>
     <string name="onboarding_other_config_help_text">For detailed instructions on configuring your specific device, please visit:\n\nhttps://github.com/OpenSeizureDetector/OpenSeizureDetector\n\nYou can also contact our support team through the app\'s settings.</string>
     <string name="onboarding_other_config_next_step">Next, we\'ll configure the seizure detection algorithm.</string>
-
     <!-- Onboarding Garmin Configuration Fragment -->
     <string name="onboarding_garmin_config_title">Configure Garmin Watch</string>
     <string name="onboarding_garmin_config_subtitle">Set up your Garmin watch for seizure detection - refer to the \'Garmin Seizure Detector\' page on the OpenSeizureDetector.org.uk web site for detailed instructions</string>
@@ -734,7 +720,6 @@
     <string name="onboarding_garmin_config_important_note">• Make sure the Garmin watch app is running before continuing</string>
     <string name="onboarding_garmin_config_next_step">Next, we\'ll configure the seizure detection algorithm.</string>
     <string name="flap_alarm_title">Flap Alarm</string>
-
     <string name="pinetime_device_name_placeholder" translatable="false">PineTime</string>
     <string name="pinetime_updater_package" translatable="false">uk.org.openseizuredetector.pinetime</string>
     <string name="pinetime_device_display_format">✓ %1$s\nMAC: %2$s</string>
@@ -748,7 +733,6 @@
     <string name="server_validated_successfully">✓ Server validated successfully</string>
     <string name="cannot_reach_server_error">✗ Cannot reach server. Please check:\n• IP address is correct\n• Server is running\n• Device is on the same WiFi network</string>
     <string name="cannot_open_google_play">Cannot open Google Play Store</string>
-
     <!-- Foreground service startup failure strings -->
     <string name="fgs_error_channel_name">OpenSeizureDetector Errors</string>
     <string name="fgs_start_failed_toast">OpenSeizureDetector could not start monitoring — please restart the app or reboot your phone.</string>
