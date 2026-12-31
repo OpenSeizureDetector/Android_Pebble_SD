@@ -390,7 +390,7 @@
     <string name="not_updating_no_network">No Network Connection</string>
     <string name="error_connecting_to_server">Error Connecting to Server</string>
     <string name="battery_usage_optimisation_dialog_title">WARNING: Battery Usage Optimisation</string>
-    <string name="battery_usage_optimisation_dialog_text">"         <b>WARNING:  The Android System Battery Optimisation Settings are configured to 'Optimise' OpenSeizureDetector.</b>           This means it is likely to be shutdown when operating on battery power, so will not work correctly           Please go into the Phone Settings and select <b>Apps->OpenSeizureDetector->Battery->Optimise battery usage</b> and set it so         that OpenSeizureDetector is NOT optimised (on Older versions of Andoroid this option is in  "</string>
+    <string name="battery_usage_optimisation_dialog_text"><b>WARNING:  The Android System Battery Optimisation Settings are configured to \'Optimise\' OpenSeizureDetector.</b>\n\nThis means it is likely to be shutdown when operating on battery power, so will not work correctly.\n\nPlease go into the Phone Settings and select <b>Apps-&gt;OpenSeizureDetector-&gt;Battery-&gt;Optimise battery usage</b> and set it so that OpenSeizureDetector is NOT optimised.</string>
     <string name="local_data">Local Data</string>
     <string name="shared_data">Shared Data</string>
     <string name="prune_database">Prune Database</string>
