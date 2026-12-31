@@ -102,6 +102,10 @@
     <string name="AlarmFreqMaxSummary">Maksymalna częstotliwość ROI (Hz) (domyślnie = 8 Hz)</string>
     <string name="AlarmFreqMinTitle">AlarmFreqMin (Hz)</string>
     <string name="AlarmFreqMinSummary">Minimalna częstotliwość ROI (Hz) (domyślnie = 3 Hz)</string>
+    <string name="FlapAlarmFreqMaxTitle">Maks. częstotliwość alarmu klapy (Hz)</string>
+    <string name="FlapAlarmFreqMaxSummary">Maksymalna częstotliwość ROI (Hz) (wartość domyślna = 4 Hz)</string>
+    <string name="FlapAlarmFreqMinTitle">Minimalna częstotliwość alarmu klapy (Hz)</string>
+    <string name="FlapAlarmFreqMinSummary">Minimalna częstotliwość ROI (Hz) (wartość domyślna = 2 Hz)</string>
     <string name="HRAlarmEnabledTitle">Alarmy tętna</string>
     <string name="HRAlarmEnabledSummary" />
     <string name="HRNullAlarmTitle">Traktuj brak tętna jako stan alarmowy</string>
@@ -381,7 +385,7 @@
     <string name="not_updating_no_network">Brak połączenia z siecią</string>
     <string name="error_connecting_to_server">Błąd połączenia z serwerem</string>
     <string name="battery_usage_optimisation_dialog_title">OSTRZ.: optymalizacja bater.</string>
-    <string name="battery_usage_optimisation_dialog_text"></string>
+    <string name="battery_usage_optimisation_dialog_text">"         <b>UWAGA:  Ustawienia optymalizacji baterii systemu Android są skonfigurowane tak, aby „optymalizować” działanie aplikacji OpenSeizureDetector. </b>           Oznacza to, że aplikacja prawdopodobnie zostanie wyłączona podczas pracy na zasilaniu bateryjnym, przez co nie będzie działać poprawnie.           Proszę przejść do ustawień telefonu i wybrać <b>Aplikacje->OpenSeizureDetector->Bateria->Optymalizuj zużycie baterii</b>, a następnie ustawić opcję tak,         aby aplikacja OpenSeizureDetector NIE była optymalizowana (w starszych wersjach systemu Android opcja ta znajduje się w"</string>
     <string name="local_data">Dane lokalne</string>
     <string name="shared_data">Dane wsp.</string>
     <string name="prune_database">Wyczyść bazę danych?</string>
@@ -392,7 +396,7 @@
     <string name="datasharing_notification_text">Wyb. dla inf.</string>
     <string name="datasharing_notification_title">Problem z Data Sharing OpenSeizureDetector</string>
     <string name="datasharing_about_title">Data Sharing OpenSeizureDetector</string>
-    <string name="datasharing_about_text"></string>
+    <string name="datasharing_about_text">"         <b>Zarejestruj się w usłudze udostępniania danych i zaloguj się, korzystając z menu aplikacji lub przycisku poniżej</b>           Pomoże to w rozwoju aplikacji OpenSeizureDetector poprzez zwiększenie         niezawodności wykrywania i zmniejszenie liczby fałszywych alarmów           Jeśli chcesz uzyskać więcej informacji na temat systemu udostępniania danych i polityki prywatności, zapoznaj się ze         stroną poświęconą udostępnianiu danych (https://www.openseizuredetector.org.uk/ static/osd_pages/pages-user/data-sharing/index.html) oraz Politykę prywatności (https://www.openseizuredetector.org.uk/static/osd_pages/pages-about/privacy-policy.html)           na stronie internetowej https://openseizuredetector.org.uk."</string>
     <string name="sms_permissions_rationale_1">
         OpenSeizureDetector potrzebuje uprawnienia do wysyłania SMS w razie wykrycia napadu. Dzięki temu może wysyłać SMS na numery podane w ustawieniach alarmów. Nadaj uprawnienie na następnym ekranie, wybierając poniżej „OK”. Można je cofnąć w dowolnym momencie: Ustawienia-&gt;Aplikacje-&gt;OpenSeizureDetector-&gt;Uprawnienia</string>
     <string name="location_permissions_rationale_1">
@@ -657,7 +661,10 @@
     <string name="onboarding_network_config_title">Konfig. połączenia sieciowego</string>
     <string name="onboarding_network_config_about_title">Tryb sieciowy:</string>
     <string name="onboarding_network_config_description">• Łączy z innym urządzeniem z OpenSeizureDetector, aby generować powiadomienia alarmowe i ostrzegawcze\n\n• To urządzenie odbiera alarmy z urządzenia zdalnego\n\n• Oba urządzenia muszą być w tej samej sieci Wi-Fi\n\n• Przydatne, gdy nie słychać alarmów głównego urządzenia w innej części domu</string>
+    <string name="onboarding_network_config_authenticate_btn">Uwierzytelnij się</string>
+    <string name="onboarding_network_config_auth_required">Ten serwer wymaga uwierzytelnienia.</string>
     <string name="onboarding_network_config_find_device">Aby znaleźć adres IP urządzenia zdalnego, na ekranie głównym OpenSeizureDetector otwórz kartę „System” i znajdź\n„Dostęp do serwera: http://xxx.xxx.xxx.xxx:8080”,\nlub sprawdź listę klientów routera.</string>
+    <string name="_onboarding_network_config_find_device">Aby znaleźć adres IP urządzenia zdalnego, sprawdź w zakładce „System” na głównym ekranie programu OpenSeizureDetector informację „Access Server at: http://xxx.xxx.xxx.xxx:8080” lub zajrzyj do listy klientów w routerze.</string>
     <string name="onboarding_network_config_ip_label">Adres IP urządzenia zdalnego</string>
     <string name="onboarding_network_config_ip_hint">192.168.1.100</string>
     <string name="onboarding_network_config_validation_prompt">Wprowadź powyżej adres IP urządzenia OpenSeizureDetector</string>
@@ -917,6 +924,10 @@
     <string name="vibrate_on_warning_summary">Telefon będzie również wibrował podczas ostrzeżenia (jedna długa wibracja).</string>
     <string name="vibrate_on_fault_title">Wibracje przy błędzie systemu?</string>
     <string name="vibrate_on_fault_summary">Telefon będzie również wibrował w przypadku ostrzeżenia o błędzie systemu (jedna krótka wibracja).</string>
+    <string name="pinetime_fw_update_title">Zaktualizować oprogramowanie układowe?</string>
+    <string name="pinetime_fw_update_message">Dostępne jest nowe oprogramowanie zegarka (wersja %1$s). Twój zegarek ma wersję %2$s.</string>
+    <string name="pinetime_fw_update_now">Zaktualizować oprogramowanie układowe</string>
+    <string name="pinetime_fw_not_now">Nie teraz</string>
     <string name="cancel_audible_period_title">Czas wyciszenia alarmów</string>
     <string name="cancel_audible_period_summary">Czas (w minutach), przez który alarmy pozostają wyciszone, aby zapobiec ich ponownemu uruchomieniu po naciśnięciu przycisku \'Wycisz alarmy\'.</string>
     <string name="prob_thresh">Próg prawdopodobieństwa</string>
@@ -1001,6 +1012,42 @@
     <string name="local_network_not_now">Nie teraz</string>
     <string name="local_network_permission_warning">Oczekiwanie na zgodę na dostęp do sieci lokalnej…</string>
     <!-- Message of the day -->
+    <string name="dismiss_button">Odrzuć</string>
+    <string name="error_starting_connect_activity">Błąd podczas uruchamiania akcji „Połącz”</string>
+    <string name="require_authentication">Wymagaj uwierzytelnienia</string>
+    <string name="require_authentication_summary">Aby inne urządzenia (przeglądarki internetowe i sieciowe źródła danych) mogły się połączyć, należy je najpierw sparować z tym telefonem. Wyłącz tę opcję, aby umożliwić dowolnemu urządzeniu w sieci połączenie się bez konieczności parowania.</string>
+    <string name="require_authentication_off_title">Wyłączyć uwierzytelnianie?</string>
+    <string name="require_authentication_off_message">Każdy, kto jest podłączony do tej samej sieci co ten telefon, będzie mógł przeglądać dane dotyczące napadów oraz korzystać ze strony internetowej i źródeł danych sieciowych bez konieczności parowania. Urządzenia sparowane pozostają w pamięci. Funkcję tę należy wyłączać wyłącznie w sieciach, którym ufasz, a nie w publicznych sieciach Wi-Fi.</string>
+    <string name="require_authentication_off_ok">Wyłącz</string>
+    <string name="remote_devices_category_title">Urządzenia zdalne</string>
+    <string name="remote_add_device_title">Dodaj urządzenie zdalne</string>
+    <string name="remote_add_qr_button">Pokaż kod QR</string>
+    <string name="remote_add_qr_description">W przypadku innego telefonu z funkcją OSD: skanuje kod za pomocą aparatu.</string>
+    <string name="remote_add_pin_button">Pokaż 6-cyfrowy kod PIN</string>
+    <string name="remote_add_pin_description">W przypadku przeglądarki internetowej lub telefonu, który nie obsługuje skanowania kodów: wprowadź kod PIN.</string>
+    <string name="connect_title">Dodaj urządzenie zdalne</string>
+    <string name="connect_intro_address">Na drugim urządzeniu otwórz przeglądarkę internetową i przejdź na stronę:</string>
+    <string name="connect_intro_pin">Następnie wprowadź ten kod PIN:</string>
+    <string name="connect_intro_app">Telefon z systemem OSD prosi o podanie tego samego kodu PIN podczas łączenia się z tym telefonem.</string>
+    <string name="connect_no_wifi">Ten telefon nie ma dostępu do sieci Wi-Fi. Najpierw podłącz go do sieci Wi-Fi.</string>
+    <string name="connect_expires_in">Kod PIN jest ważny przez %1$d:%2$02d. Nowy kod PIN zostanie wygenerowany automatycznie.</string>
+    <string name="connect_waiting">Oczekiwanie na drugie urządzenie…</string>
+    <string name="connect_renewed">Kod PIN został odnowiony. Należy używać nowego kodu PIN podanego powyżej.</string>
+    <string name="connect_connected">✓ \"%1$s\" jest podłączony</string>
+    <string name="connect_new_pin">Nowy kod PIN</string>
+    <string name="connect_add_another">Dodaj kolejne urządzenie</string>
+    <string name="connect_error">Nie udało się utworzyć kodu PIN. Sprawdź, czy na tym telefonie działa funkcja monitorowania.</string>
+    <string name="pair_success_named">✓ \"%1$s\" zostało sparowane. Możesz zamknąć to okno.</string>
+    <string name="pair_notification_channel">Nowy urządzenie sparowano</string>
+    <string name="pair_notification_title">Nowy urządzenie sparowano</string>
+    <string name="pair_notification_text">Urządzenie „%1$s” może teraz łączyć się z tym telefonem. Jeśli to nie byłeś ty, usuń je w opcjach Ustawienia – Dostęp zdalny – Sparowane urządzenia.</string>
+    <string name="discovery_auto_filled">W sieci znaleziono „%1$s” i wpisano jego adres. Jeśli to nie jest właściwy telefon, zmień ten adres.</string>
+    <string name="auth_notice_title">Aby uzyskać zdalny dostęp, konieczne jest teraz sparowanie urządzeń</string>
+    <string name="auth_notice_host_message">Inne urządzenia (przeglądarki internetowe i sieciowe źródła danych) muszą teraz zostać sparowane z tym telefonem, zanim będą mogły się połączyć. Aby sparować urządzenie, otwórz menu i wybierz opcję „Dodaj urządzenie zdalne”. Funkcję tę można wyłączyć w Ustawieniach – Dostęp zdalny – Wymagaj uwierzytelnienia.</string>
+    <string name="auth_notice_network_message">Jeśli telefon wysyłający dane wyświetli teraz prośbę o sparowanie, na tym telefonie pojawi się komunikat „Nie sparowano”. Należy go sparować w sekcji „Ustawienia” – „Źródło danych”, korzystając z kodu QR lub kodu PIN wyświetlonego na telefonie wysyłającym dane (menu – „Dodaj urządzenie zdalne”).</string>
+    <string name="remote_add_device_summary">Sparuj inny telefon lub przeglądarkę internetową, aby mogły połączyć się z tym telefonem.</string>
+    <string name="remote_access_category">Dostęp zdalny</string>
+    <string name="remote_access_summary">Wymagaj uwierzytelnienia, zablokuj dostęp i zarządzaj sparowanymi urządzeniami</string>
     <string name="motd_info_desc">Dostępne informacje. Dotknij, aby przeczytać.</string>
     <string name="motd_security_desc">Dostępny komunikat dotyczący bezpieczeństwa. Dotknij, aby przeczytać.</string>
     <string name="motd_dialog_title">Wiadomości</string>
@@ -1040,6 +1087,7 @@
     <string name="pair_unnamed_server">drugim telefonem</string>
     <string name="pair_option_scan">Skanuj kod QR</string>
     <string name="pair_option_type">Wpisz kod ręcznie</string>
+    <string name="pair_option_pin">Wprowadź kod PIN</string>
     <string name="pair_option_remove">Usuń parowanie</string>
     <string name="pair_scan_prompt">Skieruj aparat na kod QR wyświetlany na telefonie nadawczym.</string>
     <string name="pair_no_camera">To urządzenie nie ma aparatu. Kod należy wpisać ręcznie.</string>
