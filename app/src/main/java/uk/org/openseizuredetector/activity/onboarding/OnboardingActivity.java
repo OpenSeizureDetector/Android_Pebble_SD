@@ -25,6 +25,8 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 import androidx.viewpager2.widget.ViewPager2;
 
+import com.google.android.material.button.MaterialButton;
+
 import uk.org.openseizuredetector.activity.settings.PrefActivity;
 import uk.org.openseizuredetector.activity.startup.StartupActivity;
 import uk.org.openseizuredetector.utils.OsdUtil;
@@ -36,14 +38,14 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final String TAG = "OnboardingActivity";
     
     // Fragment position constants
-    private static final int FRAG_WELCOME = 0;
+    public static final int FRAG_WELCOME = 0;
     private static final int FRAG_DATASOURCE = 1;
     private static final int FRAG_DATASOURCE_CONFIG = 2;
     private static final int FRAG_ALGORITHMS = 3;
     private static final int FRAG_COMPLETE = 4;
 
     // Key for saving ViewPager position
-    private static final String SAVED_VIEWPAGER_POSITION = "viewpager_position";
+    public static final String SAVED_VIEWPAGER_POSITION = "viewpager_position";
 
     private ViewPager2 mViewPager;
     private Button mBtnNext;
@@ -99,6 +101,7 @@ public class OnboardingActivity extends AppCompatActivity {
         // Handle navigation buttons
         mBtnNext.setOnClickListener(v -> {
             int currentPosition = mViewPager.getCurrentItem();
+            Log.v(TAG,"mBtnNext.onClickListener() - currentPosition = "+currentPosition);
 
             // Special handling for algorithm selection fragment
             if (currentPosition == FRAG_ALGORITHMS) {
@@ -124,6 +127,7 @@ public class OnboardingActivity extends AppCompatActivity {
             }
 
             if (currentPosition < mAdapter.getItemCount() - 1) {
+                Log.v(TAG,"mBtnNext.onClickListener() - selecting page "+currentPosition+1);
                 mViewPager.setCurrentItem(currentPosition + 1);
             } else {
                 finishOnboarding();
@@ -188,12 +192,21 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        Log.d(TAG, "onStart()");
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         // Restore ViewPager position when returning from other activities (e.g., BLEScanActivity)
         // This ensures we return to the same fragment we were on before leaving
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
         int savedPosition = prefs.getInt(SAVED_VIEWPAGER_POSITION, FRAG_WELCOME);
+        if (savedPosition==FRAG_WELCOME) {
+            enableNextButton();
+        }
         Log.d(TAG, "onResume - Restoring ViewPager position: " + savedPosition);
         if (mViewPager.getCurrentItem() != savedPosition) {
             mViewPager.setCurrentItem(savedPosition, false);
@@ -223,7 +236,35 @@ public class OnboardingActivity extends AppCompatActivity {
             mBtnSkip.setVisibility(View.VISIBLE);
         }
     }
-    
+
+    /**
+     * Enable the next button in the onboarding activity
+     */
+    private void enableNextButton() {
+        try {
+            if (mBtnNext != null) {
+                mBtnNext.setEnabled(true);
+                Log.i(TAG, "Next button enabled");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error enabling next button: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Disable the next button in the onboarding activity
+     */
+    private void disableNextButton() {
+        try {
+            if (mBtnNext != null) {
+                mBtnNext.setEnabled(false);
+                Log.i(TAG, "Next button disabled");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error disabling next button: " + e.getMessage());
+        }
+    }
+
     private void finishOnboarding() {
         Log.i(TAG, "finishOnboarding() - marking first run as complete");
         
@@ -254,6 +295,7 @@ public class OnboardingActivity extends AppCompatActivity {
         public Fragment createFragment(int position) {
             switch (position) {
                 case FRAG_WELCOME:
+                    enableNextButton();
                     return new OnboardingWelcomeFragment();
                 case FRAG_DATASOURCE:
                     return new OnboardingDataSourceFragment();

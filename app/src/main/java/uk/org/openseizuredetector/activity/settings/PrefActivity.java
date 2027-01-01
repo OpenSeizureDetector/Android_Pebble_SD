@@ -25,6 +25,9 @@
 
 package uk.org.openseizuredetector.activity.settings;
 
+import static uk.org.openseizuredetector.activity.onboarding.OnboardingActivity.FRAG_WELCOME;
+import static uk.org.openseizuredetector.activity.onboarding.OnboardingActivity.SAVED_VIEWPAGER_POSITION;
+
 import uk.org.openseizuredetector.SmsText;
 import uk.org.openseizuredetector.R;
 
@@ -408,6 +411,13 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
             Log.i(TAG, " onSharedPreferenceChanged(): DataSource or pref_advanced_mode changed, updating headers.");
             updateHeaders();
         }
+
+        if ("first_run_complete".equals(s)) {
+            Log.v(TAG,"first_run_complete changed - resetting onboarding to start at first page");
+            // Update the onboarding start screen to be the first one
+            sharedPreferences.edit().putInt(SAVED_VIEWPAGER_POSITION, FRAG_WELCOME).apply();
+        }
+
 
         // Preferences that require UI restart (going through StartupActivity)
         // These affect whether onboarding should be shown or permissions requested
@@ -1396,6 +1406,7 @@ public class PrefActivity extends AppCompatActivity implements SharedPreferences
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
+            Log.d(TAG,"onSharedPreferenceChanged - preference "+key+" Changaed");
             if ("pref_advanced_mode".equals(key)) {
                 mBasicMode = !PreferenceUtils.getBooleanFromXml(sharedPreferences, key);
                 refreshSettingsCategory();

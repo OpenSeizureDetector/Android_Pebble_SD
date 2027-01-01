@@ -121,8 +121,8 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         mOtherConfigView = inflater.inflate(R.layout.fragment_onboarding_datasource_config_other, mConfigContainer, false);
 
         // Configure event listeners for each view type
-        configurePineTimeConfig(mPineTimeConfigView);
-        configureNetworkConfig(mNetworkConfigView);
+        //configurePineTimeConfig(mPineTimeConfigView);
+        //configureNetworkConfig(mNetworkConfigView);
 
         return mMainView;
     }
@@ -146,6 +146,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
 
         switch (dataSource) {
             case "BLE2":
+                configurePineTimeConfig(mPineTimeConfigView);
                 mConfigContainer.addView(mPineTimeConfigView);
                 // Refresh the selected device display and check PineTime Updater status
                 refreshPineTimeDisplay();
@@ -153,12 +154,19 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
                 break;
             case "Garmin":
                 mConfigContainer.addView(mGarminConfigView);
+                // There is no configuration for Garmin so enable next button straight away.
+                Log.d(TAG,"onResume() - Garmin datasource selected, so enabling Next button");
+                enableNextButton();
                 break;
             case "Network":
+                configureNetworkConfig(mNetworkConfigView);
                 mConfigContainer.addView(mNetworkConfigView);
                 break;
             case "Phone":
                 mConfigContainer.addView(mPhoneConfigView);
+                Log.d(TAG,"onResume() - Phone datasource selected, so enabling Next button");
+                // There is no configuration for phone datasource, so enable the Next button straight away.
+                enableNextButton();
                 break;
             default:
                 mConfigContainer.addView(mOtherConfigView);
@@ -172,6 +180,8 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         TextView tvSelectedDevice = mPineTimeConfigView.findViewById(R.id.tv_selected_device);
         if (tvSelectedDevice != null) {
             updateSelectedDeviceDisplay(tvSelectedDevice);
+        } else {
+            disableNextButton();
         }
     }
 
@@ -281,16 +291,22 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
      * Update the TextView to show the currently selected BLE device
      */
     private void updateSelectedDeviceDisplay(TextView tvSelectedDevice) {
-        String deviceName = mPrefs.getString("BLE_Device_Name", "SET_FROM_XML");
-        String deviceAddr = mPrefs.getString("BLE_Device_Addr", "SET_FROM_XML");
+        String deviceName = mPrefs.getString("BLE_Device_Name", null);
+        String deviceAddr = mPrefs.getString("BLE_Device_Addr", null);
 
-        if (deviceName != null && deviceAddr != null) {
+        Log.d(TAG,"updateSelectedDeviceDisplay() - deviceName="+deviceName+", deviceAddr="+deviceAddr);
+
+        if (deviceName != null && deviceAddr != null && !deviceName.equals("") && !deviceAddr.equals("")) {
             String displayText = getString(R.string.pinetime_device_display_format, deviceName, deviceAddr);
             tvSelectedDevice.setText(displayText);
             tvSelectedDevice.setTextColor(requireContext().getColor(android.R.color.holo_green_dark));
+            Log.d(TAG,"updateSelectedDeviceDisplay() - Device selected, so enabling next button");
+            enableNextButton();
         } else {
             tvSelectedDevice.setText(getString(R.string.onboarding_pinetime_config_no_device_selected));
             tvSelectedDevice.setTextColor(requireContext().getColor(android.R.color.holo_orange_light));
+            Log.d(TAG,"updateSelectedDeviceDisplay() - No Device selected, so disabling next button");
+            disableNextButton();
         }
     }
 
@@ -635,6 +651,7 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
      * Show the authentication button when the server returns 401 unauthorized.
      */
     private void showAuthRequired(String ip, TextView validationText, MaterialButton retryButton) {
+        Log.d(TAG,"showAuthRequired() - Authentication required - disabling next button and showing pairing options");
         validationText.setText(getString(R.string.onboarding_network_config_auth_required));
         validationText.setTextColor(requireContext().getColor(android.R.color.holo_orange_light));
         
@@ -642,12 +659,6 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         
         retryButton.setVisibility(View.GONE);
         
-        /*MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
-        if (btnAuthenticate != null) {
-            btnAuthenticate.setVisibility(View.VISIBLE);
-        }
-        */
-
         setPairingOptionsVisible(true);
         
         disableNextButton();
@@ -687,10 +698,11 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         PinEntryDialog dialog = PinEntryDialog.newInstance(serverIp, new PinEntryDialog.PinEntryListener() {
             @Override
             public void onPinEntrySuccess(String token) {
-                Log.i(TAG, "PIN entry successful - token obtained");
+                Log.i(TAG, "onPinEntrySuccess() - PIN entry successful - token obtained");
                 Toast.makeText(requireContext(), "Authentication successful!", Toast.LENGTH_SHORT).show();
                 btnAuthenticate.setVisibility(View.GONE);
                 setPairingOptionsVisible(false);
+                Log.d(TAG,"onPinEntrySuccess() - pairing successful, so enabling next button");
                 enableNextButton();
             }
             
@@ -714,10 +726,6 @@ public class OnboardingDataSourceConfigFragment extends Fragment {
         retryButton.setVisibility(View.VISIBLE);
         disableNextButton();
 
-        //MaterialButton btnAuthenticate = mNetworkConfigView.findViewById(R.id.btn_authenticate);
-        //if (btnAuthenticate != null) {
-        //    btnAuthenticate.setVisibility(View.GONE);
-        //}
         setPairingOptionsVisible(false);
     }
 

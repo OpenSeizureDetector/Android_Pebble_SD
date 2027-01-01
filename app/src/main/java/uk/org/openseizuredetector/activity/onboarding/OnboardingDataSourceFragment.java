@@ -15,6 +15,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.google.android.material.button.MaterialButton;
+
 /**
  * Data Source selection page - choose between phone (demo), PineTime, Garmin, or Network
  * This fragment handles selection only. Configuration of the selected source
@@ -49,13 +51,15 @@ public class OnboardingDataSourceFragment extends Fragment {
         mRadioNetwork = view.findViewById(R.id.radio_network);
 
         // Load saved preference - default to "Phone" if not set
-        String currentDataSource = mPrefs.getString("DataSource", "SET_FROM_XML");
+        String currentDataSource = mPrefs.getString("DataSource", "Phone");
         Log.i(TAG, "onCreateView - Loaded DataSource from preferences: " + currentDataSource);
         selectDataSourceRadio(currentDataSource);
 
         // Setup listeners for portrait layout (RadioGroup)
         if (mDataSourceGroup != null) {
             mDataSourceGroup.setOnCheckedChangeListener((group, checkedId) -> {
+                // We have selected a datasource, so the next button can be enabled.
+                enableNextButton();
                 if (checkedId == R.id.radio_pinetime) {
                     saveDataSource("PineTime");
                 } else if (checkedId == R.id.radio_garmin) {
@@ -71,21 +75,25 @@ public class OnboardingDataSourceFragment extends Fragment {
         // Setup listeners for landscape layout (individual RadioButtons)
         if (mRadioPhone != null) {
             mRadioPhone.setOnCheckedChangeListener((button, isChecked) -> {
+                enableNextButton();
                 if (isChecked) saveDataSource("Phone");
             });
         }
         if (mRadioPineTime != null) {
             mRadioPineTime.setOnCheckedChangeListener((button, isChecked) -> {
+                enableNextButton();
                 if (isChecked) saveDataSource("PineTime");
             });
         }
         if (mRadioGarmin != null) {
             mRadioGarmin.setOnCheckedChangeListener((button, isChecked) -> {
+                enableNextButton();
                 if (isChecked) saveDataSource("Garmin");
             });
         }
         if (mRadioNetwork != null) {
             mRadioNetwork.setOnCheckedChangeListener((button, isChecked) -> {
+                enableNextButton();
                 if (isChecked) saveDataSource("Network");
             });
         }
@@ -93,9 +101,25 @@ public class OnboardingDataSourceFragment extends Fragment {
         return view;
     }
 
+    /**
+     * Enable the next button in the onboarding activity
+     */
+    private void enableNextButton() {
+        try {
+            MaterialButton nextButton = requireActivity().findViewById(R.id.btn_next);
+            if (nextButton != null) {
+                nextButton.setEnabled(true);
+                Log.i(TAG, "Next button enabled");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error enabling next button: " + e.getMessage());
+        }
+    }
+
 
     private void selectDataSourceRadio(String dataSource) {
         Log.d(TAG, "selectDataSourceRadio - dataSource: " + dataSource);
+        enableNextButton();
         int radioId;
 
         switch (dataSource) {
@@ -137,6 +161,8 @@ public class OnboardingDataSourceFragment extends Fragment {
         } else if (radioId == R.id.radio_network && mRadioNetwork != null) {
             mRadioNetwork.setChecked(true);
         }
+
+        enableNextButton();
     }
 
     private void saveDataSource(String dataSource) {
